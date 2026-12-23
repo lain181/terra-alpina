@@ -106,3 +106,12 @@ below Y64 (interpolated at the first dry threshold). It requires at least 1,100 
 of open water and 90% of the planned tidal reach in at least 80% of these six fixed
 transects. Dry upper extensions are not tidal targets. The dry-head sections have
 their own InletProfileAudit assertion.
+
+
+### Alpha 5: mountain ledges (Fabric 26.3, generation 17)
+
+`python tools/terrain-audit/run.py --mountain-benches` compiles the headless terrain sources and checks five dry sites on two seeds: the 25-column footing, a short walk across a tread, its lower rock face, and overlapping samples on two region boundaries. `--no-gates` reports the preceding version without expecting it to contain the new benches. These diagnostic coordinates are not part of the production placement algorithm. For the Minecraft block/vegetation checks, run `MountainShelfAudit` with the actual game classes on the classpath; a selected tree attempt is not evidence that a trunk was placed. Inspect a fresh saved FULL chunk for that.
+
+The preview overlays the original compatible 26.3 Fabric binary using `--preview-label natural.alpha.5`. It changes only newly generated mountain terrain and its surface in the current generation; explore a fresh world when comparing versions. It does not globally terrace heights, add vegetation to every ledge, or change the river network/cave presets. A short local ledge normally ends on the same flank rather than encircling the mountain. Orientation, dip and exposure vary between outcrops.
+
+Reference transects (STANDARD, seed 77777): X −2686 Z 7672 and X −2532 Z 7394, around Y155 and Y138. The first 5×5 footing previously spanned 5.08 blocks of continuous height; it now spans 0.20, with a 14.5-block descent sampled further downhill. At the second, the span is 4.38 → 0.33. A fixed five-seed coastal sample is separate from these targeted mountain samples: the latter cannot infer global shelf or forest coverage.

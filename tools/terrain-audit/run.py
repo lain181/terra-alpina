@@ -14,6 +14,7 @@ def main():
     parser.add_argument("--source-root", type=Path, help="different project's source snapshot to test with this harness")
     parser.add_argument("--cold-bench",action="store_true",help="also time a deterministic 9-region fixture and print a height/water fingerprint")
     parser.add_argument("--coast-pilot", action="store_true", help="also check fixed-seed tidal transects and lowland confluences")
+    parser.add_argument("--mountain-benches", action="store_true", help="check five physical dry foothill shelves and two region seams")
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
     root = args.source_root.resolve() if args.source_root else here.parents[1]
@@ -32,7 +33,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
         # FoothillSurfaceAudit exercises real Minecraft blocks and requires the original
         # Fabric/game classpath; keep this runner a JDK-only, offline entry point.
-        harness = [f for f in here.glob("*.java") if f.name != "FoothillSurfaceAudit.java"]
+        harness = [f for f in here.glob("*.java") if f.name not in {"FoothillSurfaceAudit.java", "MountainShelfAudit.java"}]
         if not (overlay/"dev/terraalpina/terrain/CoastalTroughs.java").is_file():
             harness=[f for f in harness if f.name not in {"TroughSurvey.java","RidgeStructureAudit.java","LakeSillCheck.java","ShelteredWaterRegression.java"}]
             if args.coast_pilot:parser.error("--coast-pilot requires the alpha3 coastal sources")
@@ -57,6 +58,9 @@ def main():
             derived=[*cmd[:1],"-Dterrain.alpha4.gates="+str(not args.no_gates).lower(),*cmd[1:]]
             for audit in ("InletProfileAudit", "FloodplainAudit"):
                 subprocess.run([*derived, "dev.terraalpina.terrain."+audit], check=True)
+        if args.mountain_benches:
+            bench = [*cmd[:1], "-Dterrain.alpha5.gates="+str(not args.no_gates).lower(), *cmd[1:]]
+            subprocess.run([*bench, "dev.terraalpina.terrain.MountainBenchAudit"], check=True)
         if args.cold_bench:
             subprocess.run([*cmd, "dev.terraalpina.terrain.ColdRegionBench"], check=True)
         if args.full:
