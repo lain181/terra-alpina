@@ -558,7 +558,11 @@ public final class WorldHeightField implements HeightField.Area {
          + 0.34 * TerrainNoise.sample(seed + 6178L, along, across, 66.0);
       double ridge = TerrainNoise.smooth(-0.32, 0.63, crowns);
       double inherited=oceanElev+flatStack*22.0+shelf*belt*ridge*52.0*(1.0-riverMouthChannel);
-      if (this.troughs!=null) {
+      if (this.troughs!=null && c<-.30) {
+         // New outcrops are an OUTER-shelf process. Inshore tidal basins are not
+         // automatically open water: in particular a sheltered lagoon may have
+         // sea-level freshwater and must not be filled with fabricated skerries.
+         // Keep existing inner-shelf geometry; ramp across the outer transition.
          // Only marine shelf outcrops use resistant bands. The same seed-anchored
          // fabric steers the neighbouring glacial ridges. Layered rock is locally
          // directional but a sediment plain is not turned into parallel teeth.
@@ -574,7 +578,7 @@ public final class WorldHeightField implements HeightField.Area {
          // must not erase a whole established archipelago or dam a traced mouth.
          double remnant=TerrainNoise.smooth(51.0,66.0,inherited);
          double surviving=TerrainNoise.lerp(oceanElev+flatStack*22.0,inherited,remnant);
-         return Math.max(structured,surviving);
+         return TerrainNoise.lerp(inherited,Math.max(structured,surviving),TerrainNoise.smooth(.30,.39,-c));
       }
       return inherited;
    }
