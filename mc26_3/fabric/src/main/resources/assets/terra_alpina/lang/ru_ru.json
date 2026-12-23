@@ -12,5 +12,8 @@
   "biome.terra_alpina.glowing_fungal_grottos": "Светящиеся грибные гроты",
   "biome.terra_alpina.frost_vaults": "Инеевые своды",
   "biome.terra_alpina.basalt_reaches": "Гексагональный базальт",
-  "biome.terra_alpina.scottish_highlands": "Шотландский Хайлендс"
+  "biome.terra_alpina.scottish_highlands": "Шотландский Хайлендс",
+  "generator.terra_alpina.alpine_caves_vanilla": "Terra Alpina (Ванильные карверы)",
+  "generator.terra_alpina.alpine_caves_off": "Terra Alpina (Без пещер)",
+  "generator.terra_alpina.alpine_caves_reduced": "Terra Alpina (Редкие ванильные карверы)"
 }

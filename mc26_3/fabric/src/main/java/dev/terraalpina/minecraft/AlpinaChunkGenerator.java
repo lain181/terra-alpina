@@ -1,6 +1,7 @@
 package dev.terraalpina.minecraft;
 
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.terraalpina.terrain.RegionMap;
 import dev.terraalpina.terrain.TerrainGenerator;
 import java.util.Arrays;
@@ -60,20 +61,22 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 
 public final class AlpinaChunkGenerator extends ChunkGenerator {
-   public static final MapCodec<AlpinaChunkGenerator> CODEC = AlpinaBiomeSource.CODEC
-      .codec()
-      .fieldOf("biome_source")
-      .xmap(AlpinaChunkGenerator::new, var0 -> var0.biomes);
+   public static final MapCodec<AlpinaChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+      AlpinaBiomeSource.CODEC.codec().fieldOf("biome_source").forGetter((AlpinaChunkGenerator g) -> g.biomes),
+      CaveMode.CODEC.optionalFieldOf("cave_mode", CaveMode.ALPINA).forGetter((AlpinaChunkGenerator g) -> g.caveMode)
+   ).apply(instance, AlpinaChunkGenerator::new));
    private static final int MIN_Y = -64;
    private static final int DEPTH = 384;
    private static final int SEA_LEVEL = 63;
    private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
    private final AlpinaBiomeSource biomes;
+   private final CaveMode caveMode;
    private final AtomicReferenceArray<AlpinaChunkGenerator.CarverSource> carverSources = new AtomicReferenceArray<>(8192);
 
-   private AlpinaChunkGenerator(AlpinaBiomeSource var1) {
+   private AlpinaChunkGenerator(AlpinaBiomeSource var1, CaveMode caveMode) {
       super(var1, safeFeatures(var1.highlands(), var1.windingKarst(), var1.caveFormations()));
       this.biomes = var1;
+      this.caveMode = caveMode;
    }
 
    private static Function<Holder<Biome>, BiomeGenerationSettings> safeFeatures(boolean var0, boolean var1, boolean var2) {
@@ -162,7 +165,7 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
 
    public void createReferences(WorldGenLevel var1, StructureManager var2, ChunkAccess var3) {
       super.createReferences(var1, var2, var3);
-      if (this.biomes.caveFormations()) {
+      if (this.caveMode == CaveMode.ALPINA && this.biomes.caveFormations()) {
          TrialCover.addShellReferences(var1, var2, var3);
       }
    }
@@ -231,11 +234,11 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
 
       fillSections(var1, var14, Math.min(var20, var15), var9, var10, var13, var11, var12, scottishW, volcanicW, var4.seed(), var6, var7);
       updateHeightmaps(var1, var9, var10, var13, var14, var15);
-      if (!SharedConstants.DEBUG_DISABLE_CARVERS) {
-         TrialCover var22 = this.biomes.windingKarst() ? TrialCover.plan(var1, var2, var4.seed(), var9, this.biomes.caveFormations()) : TrialCover.EMPTY;
+      if (this.caveMode != CaveMode.OFF && !SharedConstants.DEBUG_DISABLE_CARVERS) {
+         TrialCover var22 = this.caveMode == CaveMode.ALPINA && this.biomes.windingKarst() ? TrialCover.plan(var1, var2, var4.seed(), var9, this.biomes.caveFormations()) : TrialCover.EMPTY;
          int[] var23 = this.biomes.protectedLakeBanks() ? bankCeilings(var8, var6, var7, var9, var10) : null;
          this.carve(var1, var4, var9, var3, var22, var23);
-         if (var4.caves() != null) {
+         if (this.caveMode == CaveMode.ALPINA && var4.caves() != null) {
             CaveCarver.carve(
                var1,
                var4.caves(),
@@ -356,7 +359,7 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
          return var5;
       } else {
          var5 = new AlpinaChunkGenerator.CarverSource(
-            var2, var3, this.biomes.resolve(var1, var2 * 16 + 2, var3 * 16 + 2), var1.caves() == null || var1.caves().allowsSmallCarvers(var2, var3)
+            var2, var3, this.biomes.resolve(var1, var2 * 16 + 2, var3 * 16 + 2), this.caveMode != CaveMode.ALPINA || var1.caves() == null || var1.caves().allowsSmallCarvers(var2, var3)
          );
          this.carverSources.set(var4, var5);
          return var5;
@@ -376,7 +379,13 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
             int var15 = 0;
 
             for (Holder var17 : ((Biome)var14.biome.value()).getGenerationSettings().getCarvers()) {
-               long var18 = var2.seed() + var15++;
+               int carverOrdinal = var15++;
+               long var18 = var2.seed() + carverOrdinal;
+               if (this.caveMode != CaveMode.ALPINA) {
+                  // Only the vanilla cave and canyon carvers, never third-party/Alpina carvers.
+                  int id = var17.is(Carvers.CAVE) ? 0 : var17.is(Carvers.CAVE_EXTRA_UNDERGROUND) ? 1 : var17.is(Carvers.CANYON) ? 2 : -1;
+                  if (id < 0 || !this.caveMode.keepOrigin(var2.seed(), var13, var12, id)) continue;
+               }
                if (var14.allowsSmall || !var17.is(Carvers.CAVE) && !var17.is(Carvers.CAVE_EXTRA_UNDERGROUND)) {
                   WorldCarver var20 = (WorldCarver)var17.value();
                   var10.setLargeFeatureSeed(var18, var13, var12);

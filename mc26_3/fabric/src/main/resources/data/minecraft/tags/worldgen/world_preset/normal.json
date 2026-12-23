@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "terra_alpina:alpine",
+    "terra_alpina:alpine_fast",
+    "terra_alpina:alpine_high",
+    "terra_alpina:alpine_caves_off",
+    "terra_alpina:alpine_caves_vanilla",
+    "terra_alpina:alpine_caves_reduced"
+  ]
+}
