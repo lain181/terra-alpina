@@ -380,15 +380,23 @@ public final class RiverNetwork {
          double surfOrig = WorldHeightField.riverSurfaceRaw(this.seed, subXs[i], subZs[i]);
          double seaW = BiomeClimate.oceanWeight(this.seed, subXs[i], subZs[i]);
          double plainFlatness = 1.0 - TerrainNoise.smooth(14.0, 52.0, elevOrig - surfOrig);
-         double rawAmp = TerrainNoise.lerp(24.0, 118.0, plainFlatness)
-            * TerrainNoise.smooth(0.0, 560.0, arc[i])
-            * (1.0 - TerrainNoise.smooth(0.08, 0.40, seaW));
+         // Stage and altitude alone cannot tell an open valley from a gorge.
+         // Sample its flanks: keep the line pinned between rock walls, let it
+         // move across open valley floors, and favour the lower abutment.
+         double look = 96.0;
+         double leftH = coarseWorldHeight(subXs[i]+nx*look,subZs[i]+nz*look);
+         double rightH = coarseWorldHeight(subXs[i]-nx*look,subZs[i]-nz*look);
+         double free = 1.0-TerrainNoise.smooth(3.0,25.0,Math.min(leftH,rightH)-elevOrig);
+         double driftFade = TerrainNoise.smooth(0.0,560.0,arc[i])*(1.0-TerrainNoise.smooth(0.08,0.40,seaW));
+         double rawAmp = TerrainNoise.lerp(24.0,118.0,Math.max(plainFlatness,0.82*free))*driftFade;
          double amp = rawAmp / (1.0 + 3.2 * kappa[i] * rawAmp);
 
          double wave1 = Math.sin(arc[i] / 300.0 + phase1 + 0.45 * Math.sin(arc[i] / 880.0 + phase2));
          double wave2 = Math.sin(arc[i] / 165.0 + phase2);
          double envelope = 0.65 + 0.35 * Math.sin(arc[i] / 920.0 + phase1 * 1.7);
-         targetOffset[i] = amp * envelope * (0.84 * wave1 + 0.16 * wave2);
+         double lowSide = 48.0*free*driftFade*Math.clamp((rightH-leftH)/35.0,-1.0,1.0);
+         targetOffset[i] = amp * envelope * (0.84 * wave1 + 0.16 * wave2)
+            + lowSide/(1.0+3.2*kappa[i]*Math.abs(lowSide));
 
          double maxElev = Math.max(elevOrig + 12.0, surfOrig + 26.0);
          for (double sc : candScales) {
@@ -556,39 +564,64 @@ public final class RiverNetwork {
 
       double[] halfW = new double[subCount];
       double[] prog = new double[subCount];
+      double[] bankBias = new double[subCount], stage = new double[subCount];
+      final double seaLevel = BiomeClimate.SEA_LEVEL;
+      final double sourceLevel = WorldHeightField.riverSurfaceRaw(seed,sxs[0],szs[0]);
+      // Climate is a terrain prior, not a local river level. Two downhill path
+      // vertices may have increasing climate heights. Store one downstream
+      // non-increasing grade from the headwater to the real sea outlet.
+      double lowEnvelope = sourceLevel;
       for (int i = 0; i < subCount; i++) {
          double grow = Math.min(1.0, arc[i] / 3800.0);
          prog[i] = totalArc > 1.0 ? arc[i] / totalArc : (double)i / (subCount - 1);
+         lowEnvelope = Math.min(lowEnvelope,WorldHeightField.riverSurfaceRaw(seed,sxs[i],szs[i]));
+         double graded = Math.min(lowEnvelope,TerrainNoise.lerp(lowEnvelope,TerrainNoise.lerp(sourceLevel,seaLevel,prog[i]),0.37));
+         stage[i] = Math.max(seaLevel,Math.min(graded, seaLevel+(totalArc-arc[i])*0.015));
          double baseW = 10.5 + 23.5 * Math.pow(grow, 0.85);
          double wMod = 0.90 + 0.22 * (0.5 + 0.5 * TerrainNoise.sample(this.seed + 6715L, sxs[i], szs[i], 360.0));
          double seaW = BiomeClimate.oceanWeight(this.seed, sxs[i], szs[i]);
          double estuaryMult = TerrainNoise.lerp(1.0, 2.4, TerrainNoise.smooth(0.0, 0.38, seaW));
-         halfW[i] = baseW * wMod * estuaryMult;
+         // Measure the valley cross-section once per routed vertex, not once per block.
+         // A confined reach narrows. If the valley opens to one side it has a
+         // wider floodplain there; bends give the inside of a turn a gentler toe.
+         int a = Math.max(0, i - 4), b = Math.min(subCount - 1, i + 4);
+         double dx = sxs[b] - sxs[a], dz = szs[b] - szs[a], len = Math.max(1.0, Math.hypot(dx, dz));
+         double nx = -dz / len, nz = dx / len, probe = 76.0 + 1.15 * baseW;
+         double mid = coarseWorldHeight(sxs[i], szs[i]);
+         double left = coarseWorldHeight(sxs[i]+probe*nx, szs[i]+probe*nz) - mid;
+         double right = coarseWorldHeight(sxs[i]-probe*nx, szs[i]-probe*nz) - mid;
+         double ax=sxs[i]-sxs[a], az=szs[i]-szs[a], bx=sxs[b]-sxs[i], bz=szs[b]-szs[i];
+         double turn=(ax*bz-az*bx)/Math.max(1.0,Math.hypot(ax,az)*Math.hypot(bx,bz));
+         bankBias[i] = Math.clamp((right-left)/60.0 + 0.60*turn, -1.0, 1.0);
+         double pinch = TerrainNoise.smooth(2,34,Math.min(left,right));
+         double broad = 1.0-TerrainNoise.smooth(8,34,Math.max(left,right));
+         double inlandFactor = 1.0-TerrainNoise.smooth(0.06,0.42,seaW);
+         halfW[i] = baseW*wMod*estuaryMult*(1.0+inlandFactor*(0.19*broad-0.20*pinch));
       }
 
       long riverId = (((long)cx & 0xffffffffL) << 32) | ((long)cz & 0xffffffffL);
       Segment[] segs = new Segment[subCount - 1];
       for (int i = 0; i < subCount - 1; i++) {
          double maxHW = Math.max(halfW[i], halfW[i + 1]);
-         double pad = maxHW * 8.4 + 165.0;
+         double pad = maxHW * 10.8 + 190.0;
          segs[i] = new Segment(
             riverId,
             sxs[i], szs[i],
             sxs[i + 1], szs[i + 1],
             halfW[i], halfW[i + 1],
-            prog[i], prog[i + 1],
+            prog[i], prog[i + 1], bankBias[i], bankBias[i + 1], stage[i], stage[i+1],
             pad
          );
       }
 
       double tarnR = halfW[0] * 1.15;
-      Segment[] mouthArm = distributary(riverId, sxs, szs, halfW, prog, arc);
+      Segment[] mouthArm = distributary(riverId, sxs, szs, halfW, prog, arc, stage);
       return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs, mouthArm);
    }
 
    /** One optional seaward fork across low depositional ground. Steep fjord mouths stay single.
     * Uses the same channel, shoulder and water sampler as the trunk; no delta polygon or chunk mask. */
-   private Segment[] distributary(long id, double[] x, double[] z, double[] widths, double[] prog, double[] arc) {
+   private Segment[] distributary(long id, double[] x, double[] z, double[] widths, double[] prog, double[] arc, double[] stage) {
       int end = x.length - 1, start = end;
       while (start > 0 && arc[end] - arc[start] < 480.0) start--;
       double length = arc[end] - arc[start];
@@ -615,7 +648,7 @@ public final class RiverNetwork {
          Segment[] arm = new Segment[xx.length-1];
          for (int j=0;j<arm.length;j++) {
             int i=start+j; double hw0=widths[i]*0.55, hw1=widths[i+1]*0.55;
-            arm[j]=new Segment(id,xx[j],zz[j],xx[j+1],zz[j+1],hw0,hw1,prog[i],prog[i+1],Math.max(hw0,hw1)*8.4+165.0);
+            arm[j]=new Segment(id,xx[j],zz[j],xx[j+1],zz[j+1],hw0,hw1,prog[i],prog[i+1],0.0,0.0,stage[i],stage[i+1],Math.max(hw0,hw1)*10.8+190.0);
          }
          return arm;
       }
@@ -754,6 +787,7 @@ public final class RiverNetwork {
          out[2] = lakeChan;
          out[3] = lakeVal;
          out[4] = 0.0;
+         if(out.length>5) out[5]=Double.NaN;
          return;
       }
 
@@ -767,7 +801,7 @@ public final class RiverNetwork {
       double bestNorm = Double.POSITIVE_INFINITY;
       double bestDist = 9999.0;
       double bestHW = 16.0;
-      double bestProg = 0.0;
+      double bestProg = 0.0, bestStage = Double.NaN;
       long bestRiverId = Long.MIN_VALUE;
 
       double secondDistRatio = Double.POSITIVE_INFINITY;
@@ -783,6 +817,8 @@ public final class RiverNetwork {
          double cz = s.z0 + t * s.dz;
          double d = Math.hypot(mx - cx, mz - cz);
          double hw = TerrainNoise.lerp(s.hw0, s.hw1, t);
+         double side = ((mx-cx)*(-s.dz)+(mz-cz)*s.dx)*Math.sqrt(s.invLenSq);
+         hw *= 1.0 + 0.24*TerrainNoise.lerp(s.bias0,s.bias1,t)*Math.clamp(side/Math.max(1.0,hw),-1.0,1.0);
          double norm = d / hw;
          if (norm < bestNorm) {
             if (s.riverId != bestRiverId && bestNorm < 2.2) {
@@ -792,6 +828,7 @@ public final class RiverNetwork {
             bestDist = d;
             bestHW = hw;
             bestProg = TerrainNoise.lerp(s.prog0, s.prog1, t);
+            bestStage = TerrainNoise.lerp(s.stage0,s.stage1,t);
             bestRiverId = s.riverId;
          } else if (s.riverId != bestRiverId && norm < secondDistRatio) {
             secondDistRatio = norm;
@@ -808,6 +845,7 @@ public final class RiverNetwork {
       out[2] = lakeChan;
       out[3] = lakeVal;
       out[4] = bestProg;
+      if(out.length>5) out[5]=bestStage;
    }
 
    /**
@@ -869,7 +907,7 @@ public final class RiverNetwork {
       final double x0, z0, x1, z1;
       final double dx, dz, invLenSq;
       final double hw0, hw1;
-      final double prog0, prog1;
+      final double prog0, prog1, bias0, bias1, stage0, stage1;
       final double minX, minZ, maxX, maxZ;
 
       Segment(
@@ -877,7 +915,7 @@ public final class RiverNetwork {
          double x0, double z0,
          double x1, double z1,
          double hw0, double hw1,
-         double prog0, double prog1,
+         double prog0, double prog1, double bias0, double bias1, double stage0, double stage1,
          double pad
       ) {
          this.riverId = riverId;
@@ -891,6 +929,8 @@ public final class RiverNetwork {
          this.invLenSq = lenSq > 1e-6 ? 1.0 / lenSq : 0.0;
          this.hw0 = hw0;
          this.hw1 = hw1;
+         this.stage0 = stage0; this.stage1 = stage1;
+         this.bias0 = bias0; this.bias1 = bias1;
          this.prog0 = prog0;
          this.prog1 = prog1;
          this.minX = Math.min(x0, x1) - pad;

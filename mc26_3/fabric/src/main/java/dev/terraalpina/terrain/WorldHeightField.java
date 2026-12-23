@@ -6,7 +6,7 @@ package dev.terraalpina.terrain;
  * uses routed watersheds and lowland distributaries, and descends across a shelf into open sea at Y=64.
  */
 public final class WorldHeightField implements HeightField.Area {
-   private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[5]);
+   private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[6]);
    private final long seed;
    private final GlacialRanges alpine;
 
@@ -67,7 +67,7 @@ public final class WorldHeightField implements HeightField.Area {
       if (w[3] > 0.0005) {
          h += w[3] * volcanicElevation(seed, x, z, alpineH, uplift);
       }
-      h = applyContinentalRivers(seed, x, z, h, riverSurf, w, rv);
+      h = applyContinentalRivers(seed, x, z, h, localRiverStage(riverSurf,rv), w, rv);
       return applyOceanCoast(seed, x, z, h, w, rv);
    }
 
@@ -90,7 +90,7 @@ public final class WorldHeightField implements HeightField.Area {
             rn.sample(x, z, rv);
             double tarnVal = rv[3];
             double riverW = Math.max(tarnVal, 1.0 - TerrainNoise.smooth(rv[1] * 0.85, rv[1] * 8.4 + 130.0, rv[0]));
-            double riverSurf = riverSurfaceRaw(this.seed, x, z);
+            double riverSurf = localRiverStage(riverSurfaceRaw(this.seed, x, z),rv);
             double lowRiverDamp = riverW * (1.0 - TerrainNoise.smooth(Math.max(92.0, riverSurf + 18.0), riverSurf + 66.0, pre));
             double coastDamp = seaW * (1.0 - TerrainNoise.smooth(115.0, 175.0, pre));
             double basin = pw[3] > 0.35 ? geothermalBasinMask(this.seed, x, z) : 0.0;
@@ -373,6 +373,19 @@ public final class WorldHeightField implements HeightField.Area {
    /**
     * Water level for an active downhill watershed river channel or highland spring tarn, or 0 outside channels.
     */
+   private static double localRiverStage(double raw, double[] sample) {
+      if (!Double.isFinite(sample[5])) return raw;
+      // Do not change province uplift or any cell outside a routed valley.
+      double blend=1.0-TerrainNoise.smooth(1.6*sample[1],8.4*sample[1]+126.0,sample[0]);
+      return TerrainNoise.lerp(raw,sample[5],blend);
+   }
+
+   public static double routedRiverSurface(long seed, double x, double z) {
+      double[] rv=RIVER_SCRATCH.get();
+      RiverNetwork.forSeed(seed).sample(x,z,rv);
+      return localRiverStage(riverSurfaceRaw(seed,x,z),rv);
+   }
+
    public static int riverWaterLevelAt(long seed, double x, double z) {
       double distSq = x * x + z * z;
       if (distSq <= 1150.0 * 1150.0 || BiomeClimate.oceanWeight(seed, x, z) > 0.02) {
@@ -381,7 +394,7 @@ public final class WorldHeightField implements HeightField.Area {
       double[] rv = RIVER_SCRATCH.get();
       RiverNetwork.forSeed(seed).sample(x, z, rv);
       if (rv[0] < rv[1] * 1.40 || rv[2] > 0.02) {
-         return Math.max(BiomeClimate.SEA_LEVEL, (int)Math.round(riverSurfaceRaw(seed, x, z)));
+         return Math.max(BiomeClimate.SEA_LEVEL, (int)Math.round(localRiverStage(riverSurfaceRaw(seed,x,z),rv)));
       }
       return 0;
    }
@@ -510,6 +523,21 @@ public final class WorldHeightField implements HeightField.Area {
 
       double oceanElev = TerrainNoise.lerp(gentleElev, sheerElev, sheerCoast);
       oceanElev = TerrainNoise.lerp(oceanElev, Math.min(oceanElev, 52.0), mouthBayDrop);
+
+      // Drown the low bench on the flanks of a sea-connected lower trunk.
+      // Previously a nearly level 68.5-block outwash plate intersected the
+      // coast contour and the river stencil as two long, knife-point polygons.
+      // A drowned floodplain grades into tidal flats; high rock headlands and
+      // all shores without a nearby ocean-bound channel retain their profile.
+      if (rv[4] > 0.70 && seaW > 0.10 && seaW < 0.68 && rv[0] < rv[1]*6.4 && oceanElev<85.0) {
+         double lower=TerrainNoise.smooth(0.70,0.87,rv[4]);
+         double tide=TerrainNoise.smooth(0.10,0.32,seaW)*(1.0-TerrainNoise.smooth(0.48,0.68,seaW));
+         double flank=1.0-TerrainNoise.smooth(rv[1]*1.15,rv[1]*6.4,rv[0]);
+         double low=1.0-TerrainNoise.smooth(70.0,85.0,oceanElev);
+         double shoreGrain=TerrainNoise.sample(seed+6174L,vx,vz,135.0);
+         double bench=60.6 + 4.0*TerrainNoise.smooth(1.1,5.2,rv[0]/rv[1]) + 3.9*shoreGrain;
+         oceanElev=TerrainNoise.lerp(oceanElev,Math.min(oceanElev,bench),lower*tide*flank*low);
+      }
 
       // Confine skerries to the continental shelf. A drowned, elongated bedrock belt
       // supplies a family of islands rather than a scattering of identical round bumps.
