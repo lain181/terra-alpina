@@ -35,6 +35,10 @@ public final class TerrainGenerator {
       this.cache = new RegionCache<>(var3.cacheRegions(), this::buildRegion);
    }
 
+   // Read-only access to the already classified pocket in this physical coastal cell.
+   SedimentaryCoast.Bay coastalPocketAt(int x,int z){return mountains instanceof WorldHeightField f && f.pockets!=null
+      ? f.pockets.inspect(Math.floorDiv(x,SedimentaryCoast.CELL),Math.floorDiv(z,SedimentaryCoast.CELL)) : null;}
+
    double inletAt(int x,int z){return mountains instanceof WorldHeightField f && f.troughs!=null ? f.troughs.inlet(x,z) : 0;}
 
    public RegionMap regionAt(int var1, int var2) {
