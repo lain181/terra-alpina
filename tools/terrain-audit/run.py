@@ -32,7 +32,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
         harness = list(here.glob("*.java"))
         if not (overlay/"dev/terraalpina/terrain/CoastalTroughs.java").is_file():
-            harness=[f for f in harness if f.name not in {"TroughSurvey.java","RidgeStructureAudit.java","LakeSillAudit.java"}]
+            harness=[f for f in harness if f.name not in {"TroughSurvey.java","RidgeStructureAudit.java","LakeSillAudit.java","ShelteredWaterRegression.java"}]
             if args.coast_pilot:parser.error("--coast-pilot requires the alpha3 coastal sources")
         subprocess.run([javac, "-proc:none", "--release", "25", "-encoding", "UTF-8", "-d", tmp,
                         *map(str, files.values()), *map(str, harness)], check=True)
@@ -42,6 +42,7 @@ def main():
         subprocess.run([*cmd, "dev.terraalpina.terrain.NaturalTerrainAudit", *out], check=True)
         if args.coast_pilot:
             subprocess.run([*cmd,"dev.terraalpina.terrain.RidgeStructureAudit"],check=True)
+            subprocess.run([*cmd,"dev.terraalpina.terrain.ShelteredWaterRegression"],check=True)
             sites=Path(tmp)/"candidate-sites.csv"
             with sites.open("w",encoding="utf-8") as f:
                 subprocess.run([*cmd,"dev.terraalpina.terrain.TroughSurvey","4"],stdout=f,check=True)
