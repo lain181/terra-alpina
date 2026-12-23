@@ -13,6 +13,7 @@ def main():
     parser.add_argument("--no-gates", action="store_true", help="report metrics when comparing an older baseline")
     parser.add_argument("--source-root", type=Path, help="different project's source snapshot to test with this harness")
     parser.add_argument("--cold-bench",action="store_true",help="also time a deterministic 9-region fixture and print a height/water fingerprint")
+    parser.add_argument("--coast-pilot", action="store_true", help="also check fixed-seed tidal transects and lowland confluences")
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
     root = args.source_root.resolve() if args.source_root else here.parents[1]
@@ -29,12 +30,23 @@ def main():
     if not files or not (overlay / "dev/terraalpina/terrain/WorldHeightField.java").is_file():
         parser.error("missing Fabric 26.3 source tree")
     with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
+        harness = list(here.glob("*.java"))
+        if not (overlay/"dev/terraalpina/terrain/CoastalTroughs.java").is_file():
+            harness=[f for f in harness if f.name!="TroughSurvey.java"]
+            if args.coast_pilot:parser.error("--coast-pilot requires the alpha3 coastal sources")
         subprocess.run([javac, "-proc:none", "--release", "25", "-encoding", "UTF-8", "-d", tmp,
-                        *map(str, files.values()), *map(str, here.glob("*.java"))], check=True)
+                        *map(str, files.values()), *map(str, harness)], check=True)
         cmd = [java, "-Xmx1500m", "-XX:ActiveProcessorCount=2", "-Djava.awt.headless=true",
                "-Dterrain.gates=" + str(not args.no_gates).lower(), "-cp", tmp]
         out = [str(args.out.resolve())] if args.out else []
         subprocess.run([*cmd, "dev.terraalpina.terrain.NaturalTerrainAudit", *out], check=True)
+        if args.coast_pilot:
+            sites=Path(tmp)/"candidate-sites.csv"
+            with sites.open("w",encoding="utf-8") as f:
+                subprocess.run([*cmd,"dev.terraalpina.terrain.TroughSurvey","4"],stdout=f,check=True)
+            pilot=[*cmd[:1],"-Dterrain.trough.gates="+str(not args.no_gates).lower(),*cmd[1:]]
+            subprocess.run([*pilot,"dev.terraalpina.terrain.TroughWaterCheck",sites],check=True)
+            subprocess.run([*cmd,"dev.terraalpina.terrain.FeederAudit"],check=True)
         if args.cold_bench:
             subprocess.run([*cmd, "dev.terraalpina.terrain.ColdRegionBench"], check=True)
         if args.full:
