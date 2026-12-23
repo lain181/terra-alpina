@@ -85,3 +85,17 @@ JAR and the original Minecraft/Fabric classpath, rather than the offline height-
 runner. Its arguments are seed, generation, CSV file, followed by any number of
 centerX centerZ halfWidth spacing windows. Compare integer rock top, water, slope,
 and selected top block in matching columns; the offline height color is not a block ID.
+
+For a packaged local preview built with the verified baseline, pass
+`--preview-label natural.alpha.4`. Its mod ID stays terra_alpina, so replace (do
+not load alongside) the previous preview and compare in a new world. Already saved
+chunks retain the terrain and blocks they were generated with.
+
+Reference seed 77777: inspect the constriction near (4800, -1555), walk inland
+past (4131, -1137) to the dry valley, or visit the shallow embayment at (5354, 3390).
+The two coast types use different models; the latter does not claim to simulate
+wave transport or to replace the substrate with sand. Seed 12345: compare the
+pool at (6277, -6509) to the shallower reach at (6490, -6520). On a Scottish
+slope near (-2688, 7296), seed 77777, inspect the rock/soil/grass transition itself,
+not the elevation color of an atlas. High crags, snow, shores and sulfur basins
+are deliberately outside the foothill mixing rule. No new biome ID is required.
