@@ -245,11 +245,31 @@ public final class RegionMap {
                var67 *= 1.0 - TerrainNoise.smooth(0.15, 0.55, WorldHeightField.riverValleyMask(this.detailSeed, var1, var3));
             }
             double var68 = var5 + var67;
+            // Only already dry inland terrain can reveal a shelf. Keep the land near
+            // the water lattice fixed, including high source lakes and river banks.
+            if (gradedShores && var5>107 && var5<337 && var11>.28 && var11<2.10
+                  && bw+vw<.91) {
+                double ledge=BedrockBenches.sculpt(detailSeed,var1,var3,var68,var5,var11,sw,bw,vw);
+                if(ledge!=var68)var68=Math.fma(dryShelfWeight(var1,var3),ledge-var68,var68);
+            }
             return var68 <= 685.0 ? var68 : 685.0 + (var68 - 685.0) / (1.0 + (var68 - 685.0) / 14.0);
          }
       } else {
          return var5;
       }
+   }
+
+   private double dryShelfWeight(double x,double z) {
+      // Continuous attenuation rather than a hard switch at a sampled water-cell
+      // edge. Two-node margin fits inside the existing three-node region halo.
+      double px=(x-originX)/spacing,pz=(z-originZ)/spacing;
+      int gx=Math.clamp((long)Math.floor(px),0,width-1),gz=Math.clamp((long)Math.floor(pz),0,width-1);
+      double min=4.0;
+      for(int j=Math.max(0,gz-2);j<=Math.min(width-1,gz+2);j++)
+         for(int i=Math.max(0,gx-2);i<=Math.min(width-1,gx+2);i++)if(water[j*width+i]!=0) {
+            double a=px-i,b=pz-j;min=Math.min(min,a*a+b*b);
+         }
+      return TerrainNoise.smooth(.90,4.0,min);
    }
 
    public double detailAt(int var1, int var2) {
