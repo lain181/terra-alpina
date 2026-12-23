@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--base-jar",type=Path,required=True,help="original Terra Alpina 0.15.21 Scottish Highlands MC26.3 Fabric JAR")
     parser.add_argument("--javac-args",type=Path,required=True,help="original port's javac_args.txt (only its classpath is used)")
     parser.add_argument("--output",type=Path,required=True,help="new local file, never overwrite")
+    parser.add_argument("--preview-label",help="Optional SemVer build metadata shown by Fabric, e.g. natural.alpha.2; changes only version, not mod id.")
     a=parser.parse_args()
     base=a.base_jar.resolve();out=a.output.resolve()
     require(not out.exists() and out!=base and out.parent.is_dir(),"Choose a new JAR path under an existing directory.")
@@ -60,6 +61,13 @@ def main():
         require(not any(re.match(r"(?i)^META-INF/.*\.(SF|RSA|DSA|EC)$",n) for n in entries), "Signed JAR: unsupported.")
         meta=json.loads(original.read("fabric.mod.json"))
         require(meta.get("id")=="terra_alpina" and meta.get("depends",{}).get("minecraft")=="26.3","Unexpected baseline metadata.")
+        if a.preview_label:
+            require(re.fullmatch(r"[a-z0-9-]+(?:[.][a-z0-9-]+)*",a.preview_label),"Invalid preview build label.")
+            require("fabric.mod.json" not in resources and "+" not in meta["version"],"Refusing to overwrite an existing version label or manifest edit.")
+            mark={**meta,"version":meta["version"]+"+"+a.preview_label}
+            descriptor=t/"fabric.mod.json"
+            descriptor.write_text(json.dumps(mark,ensure_ascii=False,indent=2)+chr(10),encoding="utf-8")
+            resources["fabric.mod.json"]=descriptor
         if sources:
             raw=["--release","25","-proc:none","-encoding","UTF-8","-cp",os.pathsep.join(p.as_posix() for p in [base,*deps]),"-sourcepath",empty.as_posix(),"-d",classes.as_posix(),*[p.as_posix() for p in sources.values()]]
             argfile=t/"compile.args";argfile.write_text("\n".join('"'+s.replace('"','\\"')+'"' for s in raw),encoding="utf-8")
@@ -84,6 +92,7 @@ def main():
             for n in resources:
                 if n.endswith((".json",".mcmeta")):json.loads(new.read(n).decode("utf-8-sig"))
             info=json.loads(new.read("fabric.mod.json"))
+            if a.preview_label:require(info=={**meta,"version":meta["version"]+"+"+a.preview_label},"Unexpected change to Fabric descriptor.")
             for entry in info.get("entrypoints",{}).values():
                 for spec in entry:
                     v=spec if isinstance(spec,str) else spec["value"]

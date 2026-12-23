@@ -15,13 +15,25 @@ final class CoastalHabitat {
     private static final class Cache {
         WeakReference<TerrainGenerator> owner=new WeakReference<>(null);
         final LinkedHashMap<Long,Boolean> answers=new LinkedHashMap<>(8192,.75f,true);
+        final long[] keys=new long[512];final double[] depth=new double[512];
+        void reset(TerrainGenerator t){owner=new WeakReference<>(t);answers.clear();java.util.Arrays.fill(keys,Long.MIN_VALUE);}
         void put(long k,boolean v){answers.put(k,v);if(answers.size()>16384)answers.remove(answers.keySet().iterator().next());}
+    }
+    private static Cache forTerrain(TerrainGenerator t){Cache c=LOCAL.get();if(c.owner.get()!=t)c.reset(t);return c;}
+    // Many adjacent quart columns share the same 48-block spline knots. Never regenerate a neighbour
+    // or repeat its height calculation for each of the 16 spline taps on a warm coastal chunk.
+    static double sounding(TerrainGenerator t,int x,int z){
+        Cache c=forTerrain(t);long k=key(x,z);int slot=((x*0x9E3779B9)^Integer.rotateLeft(z*0x85EBCA6B,15))>>>23;
+        if(c.keys[slot]!=k){c.depth[slot]=Math.clamp(BiomeClimate.SEA_LEVEL-t.regionAt(x,z).heightAt(x,z),0,64);c.keys[slot]=k;}
+        return c.depth[slot];
     }
     private static long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     private static boolean wet(TerrainGenerator t,int x,int z){RegionMap r=t.regionAt(x,z);return r.waterAt(x,z)==BiomeClimate.SEA_LEVEL && r.heightAt(x,z)<BiomeClimate.SEA_LEVEL;}
     // A caller has already checked that the actual query is submerged at sea level.
     static boolean marine(TerrainGenerator t,int x,int z) {
-        Cache c=LOCAL.get();if(c.owner.get()!=t){c.answers.clear();c.owner=new WeakReference<>(t);}
+        Cache c=forTerrain(t);
+        int nx=Math.floorDiv(x+(GRID-1)/2,GRID)*GRID,nz=Math.floorDiv(z+(GRID-1)/2,GRID)*GRID;
+        Boolean nearby=c.answers.get(key(nx,nz));if(nearby!=null&&wet(t,(nx+x)>>1,(nz+z)>>1))return nearby;
         int a=Math.floorDiv(x,GRID)*GRID,b=Math.floorDiv(z,GRID)*GRID,qx=0,qz=0,best=999;
         // Prefer the nearest connected sounding; never jump across a tiny island or dry bank.
         for(int j=0;j<=1;j++)for(int i=0;i<=1;i++){int xx=a+i*GRID,zz=b+j*GRID;

@@ -34,8 +34,7 @@ public final class LandscapeEcology {
       double fx=(x-ax)/48.0, fz=(z-az)/48.0, d=0;
       for(int j=0;j<4;j++)for(int i=0;i<4;i++){
          int qx=ax+48*(i-1),qz=az+48*(j-1);
-         RegionMap rr=owner(t,here,x,z,qx,qz);
-         d+=spline(i,fx)*spline(j,fz)*Math.clamp(BiomeClimate.SEA_LEVEL-rr.heightAt(qx,qz),0.0,64.0);
+         d+=spline(i,fx)*spline(j,fz)*CoastalHabitat.sounding(t,qx,qz);
       }
       return d;
    }
