@@ -2,6 +2,7 @@ package dev.terraalpina.minecraft;
 
 import dev.terraalpina.terrain.ClimateEngine;
 import dev.terraalpina.terrain.RegionMap;
+import dev.terraalpina.terrain.TerrainGenerator;
 import dev.terraalpina.terrain.TerrainNoise;
 import dev.terraalpina.terrain.WorldHeightField;
 import net.minecraft.world.level.block.Blocks;
@@ -9,18 +10,20 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** A thin, dry surface apron downhill of exposed parent rock; never changes ground geometry. */
 final class CliffTalus {
+   // TerrainGenerator owns 512x512 regions. Their short interpolation halo cannot cover our entire trace.
+   private static final int REGION_SHIFT = 9;
    private static final int[] SEARCH = { 6, 11, 17, 24, 32, 39 };
 
    private CliffTalus() {
    }
 
-   static BlockState skin(RegionMap region, ClimateEngine climate, long seed, int x, int z, int y,
+   static BlockState skin(TerrainGenerator terrain, RegionMap region, ClimateEngine climate, long seed, int x, int z, int y,
                           int water, double sw, double vw, BlockState original) {
-      Hit hit = trace(region, climate, seed, x, z, y, water, sw, vw, original);
+      Hit hit = trace(terrain, region, climate, seed, x, z, y, water, sw, vw, original);
       return hit == null ? original : hit.material;
    }
 
-   static Hit trace(RegionMap region, ClimateEngine climate, long seed, int x, int z, int y,
+   static Hit trace(TerrainGenerator terrain, RegionMap region, ClimateEngine climate, long seed, int x, int z, int y,
                     int water, double sw, double vw, BlockState original) {
       if (!region.gradedShores() || y < 97 || water >= y || !isRockyApron(original)) return null;
       double slope = region.slopeAt(x, z);
@@ -46,36 +49,46 @@ final class CliffTalus {
          double taper = TerrainNoise.smooth(7.0, 40.0, d);
          if (packets < -0.035 + 0.36 * taper) break;
          int px = x + (int)Math.round(ux * d), pz = z + (int)Math.round(uz * d);
-         double h = region.heightAt(px, pz);
-         int py = (int)Math.floor(h), pw = region.waterAt(px, pz);
+         RegionMap parentRegion = at(terrain, region, x, z, px, pz);
+         double h = parentRegion.heightAt(px, pz);
+         int py = (int)Math.floor(h), pw = parentRegion.waterAt(px, pz);
          // A reverse slope or water breaks the gravity-connected path; do not jump across it.
          if (h < prev - 0.65 || h < start + d * 0.15 || pw >= py) break;
          prev = h;
-         if (h - start < 7.0 || region.slopeAt(px, pz) < 1.16) continue;
+         if (h - start < 7.0 || parentRegion.slopeAt(px, pz) < 1.16) continue;
          // Verify a rising wall along this catchment rather than a steep side slope next to it.
-         double lip = region.heightAt(px + (int)Math.round(ux * 2.0), pz + (int)Math.round(uz * 2.0));
-         double foot = region.heightAt(px - (int)Math.round(ux * 2.0), pz - (int)Math.round(uz * 2.0));
-         if (lip - foot < 3.2 || isWetMargin(region, px, pz, py, pw)) continue;
+         double lip = heightAt(terrain, parentRegion, px, pz, px + (int)Math.round(ux * 2.0), pz + (int)Math.round(uz * 2.0));
+         double foot = heightAt(terrain, parentRegion, px, pz, px - (int)Math.round(ux * 2.0), pz - (int)Math.round(uz * 2.0));
+         if (lip - foot < 3.2 || isWetMargin(parentRegion, px, pz, py, pw)) continue;
 
-         double ps = region.scottishWeightAt(px, pz), pv = region.volcanicWeightAt(px, pz);
+         double ps = parentRegion.scottishWeightAt(px, pz), pv = parentRegion.volcanicWeightAt(px, pz);
          if (pv > 0.35 && WorldHeightField.geothermalBasinMask(seed, px, pz) > 0.07) return null;
-         BlockState parent = originalGround(region, climate, seed, px, pz, py, pw, ps, pv);
+         BlockState parent = originalGround(parentRegion, climate, seed, px, pz, py, pw, ps, pv);
          BlockState fragments = fragments(parent);
          // This is the first exposed wall, so a non-rocky/snowy source is a negative, not a reason to route behind it.
-         if (fragments == null || fragments == original || !dryConnection(region, x, z, px, pz, d, start)) return null;
+         if (fragments == null || fragments == original || !dryConnection(terrain, region, x, z, px, pz, d, start)) return null;
          return new Hit(px, py, pz, d, parent, fragments);
       }
       return null;
    }
 
-   private static boolean dryConnection(RegionMap region, int x, int z, int px, int pz, int reach, double start) {
+   private static RegionMap at(TerrainGenerator t, RegionMap here, int x, int z, int nx, int nz) {
+      return (x >> REGION_SHIFT) == (nx >> REGION_SHIFT) && (z >> REGION_SHIFT) == (nz >> REGION_SHIFT) ? here : t.regionAt(nx, nz);
+   }
+
+   private static double heightAt(TerrainGenerator t, RegionMap here, int x, int z, int nx, int nz) {
+      return at(t, here, x, z, nx, nz).heightAt(nx, nz);
+   }
+
+   private static boolean dryConnection(TerrainGenerator terrain, RegionMap region, int x, int z, int px, int pz, int reach, double start) {
       // Only after finding a plausible source: audit every intervening step for narrow water or an intervening ridge.
       double prev = start;
       for (int step = 1; step <= reach; step++) {
          int nx = x + (int)Math.round((px - x) * ((double)step / reach));
          int nz = z + (int)Math.round((pz - z) * ((double)step / reach));
-         double level = region.heightAt(nx, nz);
-         if (level < prev - 0.75 || region.waterAt(nx, nz) >= Math.floor(level)) return false;
+         RegionMap next = at(terrain, region, x, z, nx, nz);
+         double level = next.heightAt(nx, nz);
+         if (level < prev - 0.75 || next.waterAt(nx, nz) >= Math.floor(level)) return false;
          prev = level;
       }
       return true;

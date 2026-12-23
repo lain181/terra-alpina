@@ -20,7 +20,7 @@ public final class CliffTalusAudit {
    }
 
    static void scan(long seed,int gen,int cx,int cz,int radius,int step) {
-      var t = new TerrainGenerator(seed,new WorldgenConfig(WorldgenConfig.Quality.STANDARD,56,gen));
+      var t = new TerrainGenerator(seed,new WorldgenConfig(WorldgenConfig.Quality.valueOf(System.getProperty("alpina.talus.quality", "STANDARD")),56,gen));
       var c = new ClimateEngine(seed,Math.min(6,gen));
       int[] reach = new int[40];
       int hits=0,wet=0,steep=0,rootable=0,snow=0,gentle=0;
@@ -36,24 +36,25 @@ public final class CliffTalusAudit {
                ||original.is(Blocks.COARSE_DIRT)||original.is(Blocks.PODZOL)||original.is(Blocks.MOSS_BLOCK);
             boolean snowBlock=original.is(Blocks.SNOW_BLOCK);
             if(!dryRoof) wet++; if(slope>=1.16) steep++; if(rooted) rootable++; if(snowBlock) snow++; if(slope<.26) gentle++;
-            CliffTalus.Hit h=CliffTalus.trace(r,c,seed,x,z,y,w,sw,vw,original);
+            CliffTalus.Hit h=CliffTalus.trace(t,r,c,seed,x,z,y,w,sw,vw,original);
             if(h==null) continue;
-            if(gen<17 || !dryRoof || slope>=1.16 || rooted || snowBlock || slope<.26 || y>=h.y() || r.slopeAt(h.x(),h.z())<1.16) {
+            RegionMap source = t.regionAt(h.x(), h.z());
+            if(gen<17 || !dryRoof || slope>=1.16 || rooted || snowBlock || slope<.26 || y>=h.y() || source.slopeAt(h.x(),h.z())<1.16) {
                throw new AssertionError("Protection or parent falsified at "+x+","+z);
             }
             if(h.material()!=CliffTalus.fragments(h.parent()) || h.material()==original ||
-                  CliffTalus.skin(r,c,seed,x,z,y,w,sw,vw,original)!=h.material()) {
+                  CliffTalus.skin(t,r,c,seed,x,z,y,w,sw,vw,original)!=h.material()) {
                throw new AssertionError("Block palette or repetition differs at "+x+","+z);
             }
-            int pw=r.waterAt(h.x(),h.z());
-            double ps=r.scottishWeightAt(h.x(),h.z()),pv=r.volcanicWeightAt(h.x(),h.z());
-            if(CliffTalus.originalGround(r,c,seed,h.x(),h.z(),h.y(),pw,ps,pv)!=h.parent()) {
+            int pw=source.waterAt(h.x(),h.z());
+            double ps=source.scottishWeightAt(h.x(),h.z()),pv=source.volcanicWeightAt(h.x(),h.z());
+            if(CliffTalus.originalGround(source,c,seed,h.x(),h.z(),h.y(),pw,ps,pv)!=h.parent()) {
                throw new AssertionError("Reported parent differs from actual visible block");
             }
             reach[h.reach()]++;
             hits++;
             System.out.printf(Locale.ROOT,"HIT,%d,%d,%d,%d,%d,%d,%d,%s,%s,%d,%d,%d,%s,%d,%.3f,%.3f%n",seed,gen,cx,cz,x,y,z,id(original),id(h.material()),
-               h.x(),h.y(),h.z(),id(h.parent()),h.reach(),slope,r.slopeAt(h.x(),h.z()));
+               h.x(),h.y(),h.z(),id(h.parent()),h.reach(),slope,source.slopeAt(h.x(),h.z()));
          }
       }
       int n=radius*2/step+1;
