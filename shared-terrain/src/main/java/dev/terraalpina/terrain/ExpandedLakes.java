@@ -302,84 +302,153 @@ final class ExpandedLakes {
       }
 
       System.arraycopy(var15, 0, var31, 0, var16);
-      double var74 = var2 == ExpandedLakes.Profile.RIFT ? 24.0 : 20.0;
-      int var75 = var29 != null ? var29.stamp : 0;
+      LevelProbe probe = new LevelProbe(var15, var31, var30, var32, var33, var34, var35, var48, var12, var17,
+         var29 == null ? 0 : var29.stamp, this.megaEnabled, this.naturalShore,
+         var2 == ExpandedLakes.Profile.RIFT ? 24.0 : 20.0);
+      Integer previousOverflow = null;
 
-      for (int var79 : WATER_LEVEL_STEPS) {
-         int var56 = var18 + var79;
-         if (var56 < var2.siteMin - 12) {
+      for (int step : WATER_LEVEL_STEPS) {
+         int level = var18 + step;
+         if (level < var2.siteMin - 12) {
             break;
          }
 
-         for (int var80 = 0; var80 < var48; var80++) {
-            int var58 = var33[var80];
-            float var83 = var30[var58];
-            float var60 = var15[var58];
-            double var87 = var34[var80];
-            if (this.naturalShore) {
-               var87 *= 1.0 - TerrainNoise.smooth(3.0, var74, var60 - var56);
-            }
-
-            double var91 = this.megaEnabled ? Math.max(-46.0F, var56 - var83) : var56 - var83;
-            var31[var58] = (float)Math.min((double)var60, Math.max(var60 - var87, var91));
+         int count = probe.flood(level);
+         if (!probe.accepts(var2, var8)) {
+            previousOverflow = count == OVERFLOW ? level : null;
+            continue;
          }
 
-         if (var75 == Integer.MAX_VALUE) {
-            Arrays.fill(var35, 0, var16, 0);
-            var75 = 0;
+         // A drain at the immediately preceding test height gives a bounded physical
+         // bracket, not an arbitrary higher target. The wet set is monotone: the
+         // cut allowance grows with level and each actively carved cell lies below
+         // level whenever its lower cut bound does. Flood therefore has a sill.
+         if (this.gradedShores && previousOverflow != null && previousOverflow - level > 1) {
+            int refined = highestClosedLevel(level, previousOverflow, h -> probe.flood(h) == OVERFLOW);
+            if (probe.level != refined) {
+               probe.flood(refined);
+            }
+            if (probe.accepts(var2, var8)) {
+               level = refined;
+            } else {
+               // A higher, enclosed bowl can still violate the area/depth budget.
+               probe.flood(level);
+            }
+            count = probe.count;
          }
 
-         int var81 = floodStamped(var31, var32, var35, ++var75, var12, var17, var56);
-         int var82 = var81 * var8 * var8;
-         if (var82 >= var2.minArea && var82 <= var2.maxArea) {
-            int var84 = 0;
-            int var85 = 0;
-
-            for (int var88 = 0; var88 < var81; var88++) {
-               int var62 = var32[var88];
-               if (var30[var62] > 0.05) {
-                  var84++;
-               }
-
-               if (var56 - var31[var62] >= 10.0F) {
-                  var85++;
-               }
-            }
-
-            if (var84 * 5 >= var81 * 3 && var85 * 5 >= var81) {
-               if (var29 != null) {
-                  var29.stamp = var75;
-               }
-
-               float[] var89 = var31.length == var16 ? var31 : Arrays.copyOf(var31, var16);
-               if (!this.megaEnabled && !this.gradedShores) {
-                  return GlacialLakes.Lake.trim(var13, var14, var8, var12, (short)var56, var89, var32, var81);
-               }
-
-               boolean[] var90 = new boolean[var16];
-
-               for (int var92 = 0; var92 < var81; var92++) {
-                  var90[var32[var92]] = true;
-               }
-
-               if (this.gradedShores) {
-                  return LakeMargins.trim(var9, var13, var14, var8, var12, (short)var56, var15, var89, var32, var90);
-               }
-
-               float[] var93 = smoothShore(var56, var15, var89, var32, var81, var90, var12, var8, this.naturalShore);
-               return GlacialLakes.Lake.trim(var13, var14, var8, var12, (short)var56, var89, var32, var81, var93, this.naturalShore);
-            }
+         if (var29 != null) {
+            var29.stamp = probe.stamp;
          }
+
+         float[] carved = var31.length == var16 ? var31 : Arrays.copyOf(var31, var16);
+         if (!this.megaEnabled && !this.gradedShores) {
+            return GlacialLakes.Lake.trim(var13, var14, var8, var12, (short)level, carved, var32, count);
+         }
+
+         boolean[] wet = new boolean[var16];
+         for (int cell = 0; cell < count; cell++) {
+            wet[var32[cell]] = true;
+         }
+
+         if (this.gradedShores) {
+            return LakeMargins.trim(var9, var13, var14, var8, var12, (short)level, var15, carved, var32, wet);
+         }
+
+         float[] bank = smoothShore(level, var15, carved, var32, count, wet, var12, var8, this.naturalShore);
+         return GlacialLakes.Lake.trim(var13, var14, var8, var12, (short)level, carved, var32, count, bank, this.naturalShore);
       }
 
       if (var29 != null) {
-         var29.stamp = var75;
+         var29.stamp = probe.stamp;
       }
 
       return GlacialLakes.Lake.EMPTY;
    }
 
-   private static int floodStamped(float[] var0, int[] var1, int[] var2, int var3, int var4, int var5, int var6) {
+   /** The closed and overflowing endpoints have already been observed. */
+   static int highestClosedLevel(int closed, int overflowing, java.util.function.IntPredicate overflows) {
+      while (overflowing - closed > 1) {
+         int test = closed + (overflowing - closed) / 2;
+         if (overflows.test(test)) {
+            overflowing = test;
+         } else {
+            closed = test;
+         }
+      }
+      return closed;
+   }
+
+   private static final class LevelProbe {
+      private final float[] original, carved, cut;
+      private final int[] queue, active, visited;
+      private final double[] limits;
+      private final int activeCount, width, center;
+      private final boolean depthFloor, naturalShore;
+      private final double bankFade;
+      private int stamp, level, count;
+
+      LevelProbe(float[] original, float[] carved, float[] cut, int[] queue, int[] active, double[] limits,
+                 int[] visited, int activeCount, int width, int center, int stamp,
+                 boolean depthFloor, boolean naturalShore, double bankFade) {
+         this.original = original;
+         this.carved = carved;
+         this.cut = cut;
+         this.queue = queue;
+         this.active = active;
+         this.limits = limits;
+         this.visited = visited;
+         this.activeCount = activeCount;
+         this.width = width;
+         this.center = center;
+         this.stamp = stamp;
+         this.depthFloor = depthFloor;
+         this.naturalShore = naturalShore;
+         this.bankFade = bankFade;
+      }
+
+      int flood(int level) {
+         this.level = level;
+         for (int n = 0; n < this.activeCount; n++) {
+            int cell = this.active[n];
+            float ground = this.original[cell];
+            double cutLimit = this.limits[n];
+            if (this.naturalShore) {
+               cutLimit *= 1.0 - TerrainNoise.smooth(3.0, this.bankFade, ground - level);
+            }
+            double bottom = this.depthFloor ? Math.max(-46.0F, level - this.cut[cell]) : level - this.cut[cell];
+            this.carved[cell] = (float)Math.min((double)ground, Math.max(ground - cutLimit, bottom));
+         }
+         if (this.stamp == Integer.MAX_VALUE) {
+            Arrays.fill(this.visited, 0, this.original.length, 0);
+            this.stamp = 0;
+         }
+         return this.count = floodStamped(this.carved, this.queue, this.visited, ++this.stamp, this.width, this.center, level);
+      }
+
+      boolean accepts(Profile profile, int spacing) {
+         int area = this.count * spacing * spacing;
+         if (area < profile.minArea || area > profile.maxArea) {
+            return false;
+         }
+         int carvedCells = 0;
+         int deepCells = 0;
+         for (int n = 0; n < this.count; n++) {
+            int cell = this.queue[n];
+            if (this.cut[cell] > 0.05) {
+               carvedCells++;
+            }
+            if (this.level - this.carved[cell] >= 10.0F) {
+               deepCells++;
+            }
+         }
+         return carvedCells * 5 >= this.count * 3 && deepCells * 5 >= this.count;
+      }
+   }
+
+   static final int OVERFLOW = -1;
+
+   static int floodStamped(float[] var0, int[] var1, int[] var2, int var3, int var4, int var5, int var6) {
       float var7 = var6;
       if (var0[var5] >= var7) {
          return 0;
@@ -394,7 +463,7 @@ final class ExpandedLakes {
             int var12 = var11 % var4;
             int var13 = var11 / var4;
             if (var12 < 2 || var13 < 2 || var12 >= var9 || var13 >= var9) {
-               return 0;
+               return OVERFLOW;
             }
 
             for (int var14 = -1; var14 <= 1; var14++) {
