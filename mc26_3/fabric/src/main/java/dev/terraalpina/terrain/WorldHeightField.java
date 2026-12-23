@@ -3,7 +3,7 @@ package dev.terraalpina.terrain;
 /**
  * Pre-erosion, pre-hydrology partition-of-unity HeightField.Area.
  * Combines Alpine, Scottish/Westfjords, Boreal Plain, and Volcanic/Sulfur Caldera relief cleanly,
- * carves a continuous Worley (F2-F1) dendritic river network, and plunges into open oceans at SEA_LEVEL = 64.
+ * uses routed watersheds and lowland distributaries, and descends across a shelf into open sea at Y=64.
  */
 public final class WorldHeightField implements HeightField.Area {
    private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[5]);
@@ -129,23 +129,17 @@ public final class WorldHeightField implements HeightField.Area {
                }
             }
 
-            // Post-erosion unbroken river channel clearance (strictly carve-only, zero plasticine levees)
-            if (rv[0] < rv[1] * 2.60 || rv[2] > 0.01) {
-               double chan = Math.max(rv[2], 1.0 - TerrainNoise.smooth(rv[1] * 0.85, rv[1] * 1.32, rv[0]));
-               double depth = TerrainNoise.lerp(4.0, 8.5, rv[4]);
-               double targetBed = seaW > 0.02 ? Math.min(54.0, riverSurf - depth) : riverSurf - depth;
-               if (rv[2] > 0.02) {
-                  targetBed = Math.min(targetBed, riverSurf - 4.5);
-               }
-               if (chan > 0.0) {
-                  elevations[idx] = (float)TerrainNoise.lerp(elevations[idx], Math.min(elevations[idx], targetBed), chan);
-               } else if (seaW <= 0.01 && rv[2] <= 0.01 && rv[0] < rv[1] * 2.60) {
-                  double collarT = TerrainNoise.smooth(rv[1] * 1.32, rv[1] * 2.60, rv[0]);
-                  double bankCeil = riverSurf + TerrainNoise.lerp(2.6, 11.0, collarT);
-                  if (elevations[idx] > bankCeil) {
-                     elevations[idx] = (float)TerrainNoise.lerp(bankCeil, elevations[idx], collarT);
-                  }
-               }
+            // Keep the eroded thalweg wet without stamping a second, narrower canal
+            // with a different bank ceiling on top of the original valley cross-section.
+            double wet = Math.max(rv[2], 1.0 - TerrainNoise.smooth(rv[1] * 0.38, rv[1] * 1.24, rv[0]));
+            if (wet > 0.0) {
+               double softBed = riverSurf - TerrainNoise.lerp(2.4, 5.2, rv[4]);
+               elevations[idx] = (float)TerrainNoise.lerp(elevations[idx], Math.min(elevations[idx], softBed), wet);
+            }
+            double bar = mouthBar(this.seed, x, z, seaW, riverSurf, rv);
+            if (bar > 0) {
+               elevations[idx] = (float)TerrainNoise.lerp(elevations[idx],
+                  Math.max(elevations[idx], riverSurf + 2.0), bar);
             }
          }
       }
@@ -184,7 +178,16 @@ public final class WorldHeightField implements HeightField.Area {
          raw += areteMod * slopeMask;
       }
 
-      return Math.max(69.0, raw);
+      // Broad outwash flats interleave with wind-scoured rock swells; do not flatten mountain spines.
+      double low = 1.0 - TerrainNoise.smooth(23.0, 115.0, above);
+      if (low > 0) {
+         double plain = TerrainNoise.smooth(-0.15, 0.47, TerrainNoise.sample(seed + 6151L, vx, vz, 910.0));
+         double flat = 75.0 + 2.7 * TerrainNoise.sample(seed + 6152L, vx, vz, 510.0)
+            + 0.85 * TerrainNoise.sample(seed + 6153L, x, z, 145.0);
+         double rocks = 11.0 * TerrainNoise.sample(seed + 6154L, vx * 0.64 + vz * 0.37, vz - vx * 0.42, 215.0);
+         raw = TerrainNoise.lerp(raw + (1.0 - plain) * low * (9.0 + rocks), flat, 0.82 * plain * low);
+      }
+      return Math.max(67.0, raw);
    }
 
    /**
@@ -426,36 +429,25 @@ public final class WorldHeightField implements HeightField.Area {
          return h;
       }
 
+      // Widen the valley as the amount of incision increases, instead of squeezing
+      // hundreds of blocks of relief into a width chosen only by the water channel.
+      // The entire profile fits inside RiverNetwork's tile halo, including its warp.
       double seaW = BiomeClimate.oceanWeight(seed, x, z);
-      double mountFactor = TerrainNoise.smooth(riverSurface + 18.0, riverSurface + 145.0, h);
-      double outerMult = TerrainNoise.lerp(2.8, 8.2, mountFactor);
-      double outerSpurFade = TerrainNoise.smooth(halfW * 2.0, halfW * 4.5, d);
-      double spurWarp = (32.0 * TerrainNoise.sample(seed + 6721L, x, z, 210.0)
-         + 15.0 * TerrainNoise.sample(seed + 6722L, x, z, 82.0)) * outerSpurFade;
-      double gully = 1.0 - Math.abs(TerrainNoise.sample(seed + 6724L, x * 0.8 + z * 0.6, z * 0.8 - x * 0.6, 130.0));
-      double gullyCut = 52.0 * Math.pow(gully, 2.2) * mountFactor * TerrainNoise.smooth(halfW * 1.4, halfW * 3.2, d);
-      double dValley = Math.max(halfW * 0.95, d + spurWarp - gullyCut);
-      double segValley = 1.0 - TerrainNoise.smooth(halfW * 0.95, halfW * outerMult, dValley);
-      double valleyBlend = Math.max(tarnVal, segValley);
-      if (valleyBlend <= 0.0005) {
-         return h;
-      }
-
-      double nearBank = 1.0 - TerrainNoise.smooth(halfW * 1.15, halfW * 2.25, d);
-      double innerCap = Math.max(tarnChan, nearBank);
-      double bankTarget = riverSurface + TerrainNoise.lerp(4.0, 2.2, innerCap)
-         + (1.0 - innerCap * 0.7) * 2.0 * TerrainNoise.sample(seed + 6712L, x, z, 140.0);
-      double clearBlend = Math.max(valleyBlend * 0.95, innerCap);
-      double res = TerrainNoise.lerp(h, Math.min(h, bankTarget), clearBlend);
-
-      // Downhill riverbed carved below riverSurface: shallower mountain headwaters, deeper downstream Amazon trunk & estuary
-      double chanBlend = Math.max(tarnChan, 1.0 - TerrainNoise.smooth(halfW * 0.85, halfW * 1.32, d));
-      double depthScale = TerrainNoise.lerp(4.2, 9.0, prog) + 5.0 * TerrainNoise.smooth(0.02, 0.35, seaW);
-      double riverBed = riverSurface - depthScale - 1.2 * TerrainNoise.sample(seed + 6711L, x, z, 85.0);
-      if (tarnChan > 0.02) {
-         riverBed = Math.min(riverBed, riverSurface - 4.5 * tarnChan - 1.0);
-      }
-      return TerrainNoise.lerp(res, riverBed, chanBlend);
+      double incision = Math.max(0.0, h - riverSurface);
+      double toe = halfW * 1.15;
+      double shoulder = Math.min(halfW * 8.4 + 108.0,
+         Math.max(halfW * 3.2, toe + 28.0 + 1.85 * incision));
+      double warp = 0.10 * (shoulder - toe) * TerrainNoise.sample(seed + 6721L, x, z, 270.0);
+      shoulder += warp * (1.0 - TerrainNoise.smooth(halfW * 7.0 + 75.0, halfW * 8.4 + 108.0, shoulder));
+      double rise = TerrainNoise.smooth(toe, shoulder, d);
+      double foot = riverSurface + 2.4 + 1.6 * TerrainNoise.sample(seed + 6712L, x, z, 180.0);
+      double depth = TerrainNoise.lerp(3.2, 6.5, prog) + 3.0 * TerrainNoise.smooth(0.02, 0.35, seaW);
+      double thalweg = riverSurface - depth - 0.75 * TerrainNoise.sample(seed + 6711L, x, z, 100.0);
+      double bed = TerrainNoise.lerp(thalweg, foot, TerrainNoise.smooth(halfW * 0.42, halfW * 1.52, d));
+      double section = TerrainNoise.lerp(bed, h, rise);
+      double bowl = TerrainNoise.lerp(h, Math.min(h, foot), tarnVal);
+      bowl = TerrainNoise.lerp(bowl, Math.min(bowl, thalweg), tarnChan);
+      return Math.min(h, Math.min(section, bowl));
    }
 
    /**
@@ -519,14 +511,32 @@ public final class WorldHeightField implements HeightField.Area {
       double oceanElev = TerrainNoise.lerp(gentleElev, sheerElev, sheerCoast);
       oceanElev = TerrainNoise.lerp(oceanElev, Math.min(oceanElev, 52.0), mouthBayDrop);
 
-      // Scattered offshore rocky islands & sea skerries in open ocean (never blocking river mouths)
-      double sx = x + 30.0 * TerrainNoise.sample(seed + 6175L, x, z, 90.0);
-      double sz = z + 30.0 * TerrainNoise.sample(seed + 6176L, x, z, 90.0);
-      double skerryN = 0.65 * TerrainNoise.sample(seed + 6177L, sx, sz, 145.0)
-         + 0.35 * TerrainNoise.sample(seed + 6178L, sx, sz, 52.0);
-      double skerryMask = TerrainNoise.smooth(0.62, 0.84, skerryN)
-         * TerrainNoise.smooth(0.55, 0.74, seaW)
-         * (1.0 - riverMouthChannel);
-      return oceanElev + flatStack * 22.0 + skerryMask * 20.0;
+      // Confine skerries to the continental shelf. A drowned, elongated bedrock belt
+      // supplies a family of islands rather than a scattering of identical round bumps.
+      if (seaW <= 0.42 || riverMouthChannel >= 0.999) return oceanElev + flatStack * 22.0;
+      double c = BiomeClimate.continentalness(seed, x, z);
+      double shelf = TerrainNoise.smooth(-0.61, -0.28, c) * TerrainNoise.smooth(0.42, 0.69, seaW);
+      if (shelf < 0.001) return oceanElev + flatStack * 22.0;
+      double sx = x + 72.0 * TerrainNoise.sample(seed + 6175L, x, z, 330.0);
+      double sz = z + 65.0 * TerrainNoise.sample(seed + 6176L, x, z, 275.0);
+      double along = 0.83 * sx + 0.56 * sz, across = -0.56 * sx + 0.83 * sz;
+      double belt = TerrainNoise.smooth(-0.06, 0.56,
+         TerrainNoise.sample(seed + 6191L, along * 0.55, across * 1.32, 580.0));
+      double crowns = 0.66 * TerrainNoise.sample(seed + 6177L, along * 0.62, across, 182.0)
+         + 0.34 * TerrainNoise.sample(seed + 6178L, along, across, 66.0);
+      double ridge = TerrainNoise.smooth(-0.32, 0.63, crowns);
+      return oceanElev + flatStack * 22.0 + shelf * belt * ridge * 52.0 * (1.0 - riverMouthChannel);
+   }
+
+   /** Mid-channel sediment lens: in broad, low, late reaches only, keeping a wet limb either side. */
+   static double mouthBar(long seed, double x, double z, double sea, double level, double[] rv) {
+      if (rv[4] <= 0.73 || rv[1] < 24.0 || rv[0] > rv[1] * 0.57 || sea >= 0.46 || level > 70.0) return 0;
+      double floodplain = TerrainNoise.smooth(24.0, 40.0, rv[1])
+         * TerrainNoise.smooth(0.73, 0.87, rv[4]) * (1.0 - TerrainNoise.smooth(0.16, 0.46, sea))
+         * (1.0 - TerrainNoise.smooth(65.0, 70.0, level));
+      double phase = rv[4] * 34.0 + TerrainNoise.sample(seed + 6881L, x, z, 430.0) * 0.32;
+      double lentil = TerrainNoise.smooth(-0.20, 0.82, Math.cos(phase));
+      double side = 1.0 - TerrainNoise.smooth(rv[1] * 0.08, rv[1] * 0.57, rv[0]);
+      return floodplain * lentil * side;
    }
 }

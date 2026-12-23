@@ -20,7 +20,7 @@ public final class RiverNetwork {
    private static final int SEARCH_CELLS = 6; // 6 * 2304 = 13824 > max reach + apron halo
    private static final int TILE_SIZE = 512;
 
-   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0]);
+   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0], new Segment[0]);
    private static final Segment[] NO_SEGMENTS = new Segment[0];
    private static final RiverLake[] NO_LAKES = new RiverLake[0];
 
@@ -582,7 +582,44 @@ public final class RiverNetwork {
       }
 
       double tarnR = halfW[0] * 1.15;
-      return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs);
+      Segment[] mouthArm = distributary(riverId, sxs, szs, halfW, prog, arc);
+      return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs, mouthArm);
+   }
+
+   /** One optional seaward fork across low depositional ground. Steep fjord mouths stay single.
+    * Uses the same channel, shoulder and water sampler as the trunk; no delta polygon or chunk mask. */
+   private Segment[] distributary(long id, double[] x, double[] z, double[] widths, double[] prog, double[] arc) {
+      int end = x.length - 1, start = end;
+      while (start > 0 && arc[end] - arc[start] < 480.0) start--;
+      double length = arc[end] - arc[start];
+      if (length < 350.0 || widths[end] < 37.0 || coarseWorldHeight(x[start], z[start]) > 104.0) return NO_SEGMENTS;
+      double dx = x[end] - x[start], dz = z[end] - z[start], run = Math.hypot(dx, dz);
+      if (run < 220.0) return NO_SEGMENTS;
+      double sign = (TerrainNoise.hash(seed + 6890L, id, 0) & 1L) == 0 ? 1 : -1;
+      for (int pass = 0; pass < 2; pass++, sign = -sign) {
+         double reach = Math.min(205.0, widths[end] * 3.5);
+         double nx = -dz / run * sign, nz = dx / run * sign;
+         double[] xx = new double[end-start+1], zz = new double[xx.length];
+         boolean viable = true;
+         for (int i = start; i <= end; i++) {
+            double u = (arc[i]-arc[start])/length;
+            double offset = reach * TerrainNoise.smooth(0.0, 1.0, u) * (1.0 + 0.13 * Math.sin(2.0*Math.PI*u));
+            int j = i-start; xx[j] = x[i]+nx*offset; zz[j] = z[i]+nz*offset;
+            double ocean = BiomeClimate.oceanWeight(seed,xx[j],zz[j]);
+            // No new gorge through a ridge; no artificial mouth ending in dry land.
+            if ((ocean < 0.38 && coarseWorldHeight(xx[j],zz[j]) > 110.0) || (i==end && ocean < 0.40)) {
+               viable=false;break;
+            }
+         }
+         if (!viable || !isCleanRiverPath(xx,zz)) continue;
+         Segment[] arm = new Segment[xx.length-1];
+         for (int j=0;j<arm.length;j++) {
+            int i=start+j; double hw0=widths[i]*0.55, hw1=widths[i+1]*0.55;
+            arm[j]=new Segment(id,xx[j],zz[j],xx[j+1],zz[j+1],hw0,hw1,prog[i],prog[i+1],Math.max(hw0,hw1)*8.4+165.0);
+         }
+         return arm;
+      }
+      return NO_SEGMENTS;
    }
 
    private static boolean segmentsIntersect(
@@ -665,6 +702,9 @@ public final class RiverNetwork {
                if (seg.maxX >= minX && seg.minX <= maxX && seg.maxZ >= minZ && seg.minZ <= maxZ) {
                   segList.add(seg);
                }
+            }
+            for (Segment seg : r.mouthArm) {
+               if (seg.maxX >= minX && seg.minX <= maxX && seg.maxZ >= minZ && seg.minZ <= maxZ) segList.add(seg);
             }
             double tarnHalo = r.tarnR * 2.5 + 40.0;
             if (r.sourceX + tarnHalo >= minX && r.sourceX - tarnHalo <= maxX
@@ -774,28 +814,37 @@ public final class RiverNetwork {
     * Lists all ocean-bound rivers whose bounding box intersects [-halfRange, +halfRange] (used by verification audits).
     */
    public List<RiverPath> collectRiversInRange(int halfRange) {
+      return collectPaths(halfRange, false);
+   }
+
+   List<RiverPath> collectDistributariesInRange(int halfRange) {
+      return collectPaths(halfRange, true);
+   }
+
+   private List<RiverPath> collectPaths(int halfRange, boolean distributaries) {
       int cMin = Math.floorDiv(-halfRange, SOURCE_CELL) - SEARCH_CELLS;
       int cMax = Math.floorDiv(halfRange, SOURCE_CELL) + SEARCH_CELLS;
       List<RiverPath> res = new ArrayList<>();
       for (int cz = cMin; cz <= cMax; cz++) {
          for (int cx = cMin; cx <= cMax; cx++) {
             River r = this.riverCache.get(cx, cz);
-            if (r == EMPTY_RIVER || r.segments.length == 0) {
+            Segment[] chain = distributaries ? r.mouthArm : r.segments;
+            if (chain.length == 0) {
                continue;
             }
             boolean inRange = false;
-            double[] px = new double[r.segments.length + 1];
-            double[] pz = new double[r.segments.length + 1];
-            for (int i = 0; i < r.segments.length; i++) {
-               px[i] = r.segments[i].x0;
-               pz[i] = r.segments[i].z0;
+            double[] px = new double[chain.length + 1];
+            double[] pz = new double[chain.length + 1];
+            for (int i = 0; i < chain.length; i++) {
+               px[i] = chain[i].x0;
+               pz[i] = chain[i].z0;
                if (Math.abs(px[i]) <= halfRange && Math.abs(pz[i]) <= halfRange) {
                   inRange = true;
                }
             }
-            px[r.segments.length] = r.segments[r.segments.length - 1].x1;
-            pz[r.segments.length] = r.segments[r.segments.length - 1].z1;
-            if (Math.abs(px[r.segments.length]) <= halfRange && Math.abs(pz[r.segments.length]) <= halfRange) {
+            px[chain.length] = chain[chain.length - 1].x1;
+            pz[chain.length] = chain[chain.length - 1].z1;
+            if (Math.abs(px[chain.length]) <= halfRange && Math.abs(pz[chain.length]) <= halfRange) {
                inRange = true;
             }
             if (inRange) {
@@ -857,13 +906,15 @@ public final class RiverNetwork {
       final int sourceZ;
       final double tarnR;
       final Segment[] segments;
+      final Segment[] mouthArm;
 
-      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments) {
+      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments, Segment[] mouthArm) {
          this.id = id;
          this.sourceX = sourceX;
          this.sourceZ = sourceZ;
          this.tarnR = tarnR;
          this.segments = segments;
+         this.mouthArm = mouthArm;
       }
    }
 }

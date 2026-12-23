@@ -149,7 +149,7 @@ final class ScottishVegetation {
             // Zone A: Rocky transitional forest on the Alpine <-> Scotland border (sw ~ 0.08..0.68)
             double transForest = TerrainNoise.smooth(0.08, 0.30, sw) * (1.0 - TerrainNoise.smooth(0.50, 0.68, sw));
             double transElevFade = 1.0 - TerrainNoise.smooth(snowLine - 58.0, snowLine - 18.0, y);
-            double transSlopeFade = slope > 0.52 ? 0.50 : 1.0;
+            double transSlopeFade = 1.0 - 0.55 * TerrainNoise.smooth(0.36, 0.67, slope);
             double transProb = transForest * transElevFade * transSlopeFade * (0.20 + 0.48 * TerrainNoise.smooth(-0.22, 0.36, grovePatch));
 
             // Zone B: Open deep Scottish rocky plains/moorlands with rare sheltered low-glen/loch trees (sw >= 0.60)
@@ -159,6 +159,8 @@ final class ScottishVegetation {
             double shoreBonus = (shoreLvl > BiomeClimate.SEA_LEVEL && y <= shoreLvl + 8) ? 0.035 : 0.0;
             double deepProb = deepHighland * deepElevFade * (0.002 + 0.045 * TerrainNoise.smooth(0.45, 0.78, grovePatch) + shoreBonus);
 
+            double sheltered = BiomeClimate.glenWoodland(seed, x, z, y, slope, snowLine);
+            deepProb += 0.38 * deepHighland * sheltered;
             double seaW = region.coastalSeaWeightAt(x, z);
             if (seaW > 0.12 && seaW <= 0.50) {
                deepProb = 0.0;
@@ -370,17 +372,19 @@ final class ScottishVegetation {
          }
       }
 
-      // Wide 3-block multi-stream Highland cliff waterfalls (Dynjandi / Godafoss / Glencoe)
+      // Local rock ledges with a feeder above them. Do not seed water on arbitrary dry cliff faces.
       if (u >= 0.34 && u < 0.48) {
          int wx = pos.getMinBlockX() + 3 + (int)Long.remainderUnsigned(h >>> 4, 10L);
          int wz = pos.getMinBlockZ() + 3 + (int)Long.remainderUnsigned(h >>> 12, 10L);
          int wy = SurfaceGenerator.rockTop(region, wx, wz);
-         if (wy >= 95 && wy <= 205 && region.slopeAt(wx, wz) > 1.10 && region.waterAt(wx, wz) <= wy) {
+         if (wy >= 74 && wy <= 225 && region.slopeAt(wx, wz) > 0.9 && region.waterAt(wx, wz) <= wy
+            && !nearBuilding(buildings, wx, wy, wz, 6, 20)) {
             BlockPos lip = new BlockPos(wx, wy, wz);
             if (level.ensureCanWrite(lip)) {
                for (Direction d : Direction.Plane.HORIZONTAL) {
                   BlockPos front = lip.relative(d);
-                  if (level.ensureCanWrite(front) && level.getBlockState(front).isAir() && level.getBlockState(front.below()).isAir()) {
+                  if (hasFallFeeder(region, seed, wx, wz, wy, d)
+                     && level.ensureCanWrite(front) && level.getBlockState(front).isAir() && level.getBlockState(front.below()).isAir()) {
                      level.setBlock(lip, Blocks.WATER.defaultBlockState(), 2);
                      level.scheduleTick(lip, Blocks.WATER, 1);
                      Direction perp = d.getClockWise();
@@ -400,6 +404,22 @@ final class ScottishVegetation {
             }
          }
       }
+   }
+
+   private static boolean hasFallFeeder(RegionMap region, long seed, int x, int z, int y, Direction out) {
+      int dx = out.getStepX(), dz = out.getStepZ();
+      // Water must have somewhere lower to go, not just a one-block gap in vegetation.
+      if (region.heightAt(x + 4 * dx, z + 4 * dz) > y - 2.5) return false;
+      int ux = x - 5 * dx, uz = z - 5 * dz;
+      double upstream = region.heightAt(ux, uz);
+      if (upstream < y - 2.0) return false;
+      int water = region.waterAt(ux, uz);
+      if (water > upstream && water >= y - 1) return true;
+      // A moist concave hollow can feed a spring even when an 8-block water grid misses it.
+      double banks = 0.5 * (region.heightAt(ux - 4 * dz, uz + 4 * dx)
+         + region.heightAt(ux + 4 * dz, uz - 4 * dx));
+      return banks - upstream > 0.30 && upstream < y + 7.0
+         && BiomeClimate.moisture(seed, ux, uz) > -0.10;
    }
 
    private static void placeDeadThermalSnag(WorldGenLevel level, BlockPos base, long h) {

@@ -1,0 +1,42 @@
+"""Offline audit for the 26.3 Fabric terrain implementation; requires Python 3 and JDK 25."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, help="directory for generated survey maps")
+    parser.add_argument("--full", action="store_true", help="also sample marine connectivity, real columns, islands and rivers")
+    parser.add_argument("--no-gates", action="store_true", help="report metrics when comparing an older baseline")
+    parser.add_argument("--source-root", type=Path, help="different project's source snapshot to test with this harness")
+    args = parser.parse_args()
+    here = Path(__file__).resolve().parent
+    root = args.source_root.resolve() if args.source_root else here.parents[1]
+    home = os.environ.get("JAVA_HOME")
+    suffix = ".exe" if os.name == "nt" else ""
+    javac = str(Path(home, "bin", "javac" + suffix)) if home else shutil.which("javac")
+    java = str(Path(home, "bin", "java" + suffix)) if home else shutil.which("java")
+    if not javac or not java:
+        parser.error("set JAVA_HOME to JDK 25")
+    shared = root / "shared-terrain/src/main/java"
+    overlay = root / "mc26_3/fabric/src/main/java"
+    files = {f.relative_to(shared): f for f in shared.rglob("*.java")}
+    files.update({f.relative_to(overlay): f for f in (overlay / "dev/terraalpina/terrain").glob("*.java")})
+    if not files or not (overlay / "dev/terraalpina/terrain/WorldHeightField.java").is_file():
+        parser.error("missing Fabric 26.3 source tree")
+    with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
+        subprocess.run([javac, "-proc:none", "--release", "25", "-encoding", "UTF-8", "-d", tmp,
+                        *map(str, files.values()), *map(str, here.glob("*.java"))], check=True)
+        cmd = [java, "-Xmx1500m", "-XX:ActiveProcessorCount=2", "-Djava.awt.headless=true",
+               "-Dterrain.gates=" + str(not args.no_gates).lower(), "-cp", tmp]
+        out = [str(args.out.resolve())] if args.out else []
+        subprocess.run([*cmd, "dev.terraalpina.terrain.NaturalTerrainAudit", *out], check=True)
+        if args.full:
+            subprocess.run([*cmd, "dev.terraalpina.terrain.MorphologyAudit", *out], check=True)
+            subprocess.run([*cmd, "dev.terraalpina.terrain.SeaAudit"], check=True)
+
+if __name__ == "__main__":
+    main()

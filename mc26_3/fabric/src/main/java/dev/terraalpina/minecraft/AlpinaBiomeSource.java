@@ -294,6 +294,11 @@ public final class AlpinaBiomeSource extends BiomeSource {
                return borealMeadow > 0.22 ? this.meadow : this.taiga;
             }
             if (this.scottishHighlands.isPresent()) {
+               if (sS >= sV && var2.coastalSeaWeightAt(var3, var4) < 0.14) {
+                  double grove = dev.terraalpina.terrain.BiomeClimate.glenWoodland(var1.seed(), var3, var4, var7, var9, var11);
+                  if (grove * sw > 0.62) return this.forest;
+                  if (bw > 0.22 && grove + bw > 0.82) return this.grove;
+               }
                return this.scottishHighlands.get();
             }
          }
