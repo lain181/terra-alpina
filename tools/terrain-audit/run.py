@@ -30,7 +30,9 @@ def main():
     if not files or not (overlay / "dev/terraalpina/terrain/WorldHeightField.java").is_file():
         parser.error("missing Fabric 26.3 source tree")
     with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
-        harness = list(here.glob("*.java"))
+        # FoothillSurfaceAudit exercises real Minecraft blocks and requires the original
+        # Fabric/game classpath; keep this runner a JDK-only, offline entry point.
+        harness = [f for f in here.glob("*.java") if f.name != "FoothillSurfaceAudit.java"]
         if not (overlay/"dev/terraalpina/terrain/CoastalTroughs.java").is_file():
             harness=[f for f in harness if f.name not in {"TroughSurvey.java","RidgeStructureAudit.java","LakeSillCheck.java","ShelteredWaterRegression.java"}]
             if args.coast_pilot:parser.error("--coast-pilot requires the alpha3 coastal sources")
@@ -50,6 +52,11 @@ def main():
             pilot=[*cmd[:1],"-Dterrain.trough.gates="+str(not args.no_gates).lower(),*cmd[1:]]
             subprocess.run([*pilot,"dev.terraalpina.terrain.TroughWaterCheck",sites],check=True)
             subprocess.run([*cmd,"dev.terraalpina.terrain.FeederAudit"],check=True)
+        is_alpha4=(overlay/"dev/terraalpina/terrain/FloodplainGeometry.java").is_file()
+        if args.coast_pilot and is_alpha4:
+            derived=[*cmd[:1],"-Dterrain.alpha4.gates="+str(not args.no_gates).lower(),*cmd[1:]]
+            for audit in ("InletProfileAudit", "FloodplainAudit"):
+                subprocess.run([*derived, "dev.terraalpina.terrain."+audit], check=True)
         if args.cold_bench:
             subprocess.run([*cmd, "dev.terraalpina.terrain.ColdRegionBench"], check=True)
         if args.full:

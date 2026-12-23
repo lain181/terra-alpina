@@ -79,3 +79,9 @@ inspect exact widths on 17 common meridional sections, five dry upper cross-sect
 and both axes of cache-region boundaries in the changed area. Compare alpha3 without
 that flag, otherwise the new morphology check intentionally fails. Additional protected
 lakes and wet/dry continuity are covered by the existing independent tests above.
+
+For the Fabric block-palette check, compile FoothillSurfaceAudit.java against the preview
+JAR and the original Minecraft/Fabric classpath, rather than the offline height-only
+runner. Its arguments are seed, generation, CSV file, followed by any number of
+centerX centerZ halfWidth spacing windows. Compare integer rock top, water, slope,
+and selected top block in matching columns; the offline height color is not a block ID.
