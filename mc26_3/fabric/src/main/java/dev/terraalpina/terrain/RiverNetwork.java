@@ -20,7 +20,7 @@ public final class RiverNetwork {
    private static final int SEARCH_CELLS = 6; // 6 * 2304 = 13824 > max reach + apron halo
    private static final int TILE_SIZE = 512;
 
-   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0], new Segment[0]);
+   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0], new Segment[0], new Segment[0]);
    private static final Segment[] NO_SEGMENTS = new Segment[0];
    private static final RiverLake[] NO_LAKES = new RiverLake[0];
 
@@ -616,7 +616,7 @@ public final class RiverNetwork {
 
       double tarnR = halfW[0] * 1.15;
       Segment[] mouthArm = distributary(riverId, sxs, szs, halfW, prog, arc, stage);
-      return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs, mouthArm);
+      return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs, mouthArm, tributary(riverId,sxs,szs,halfW,prog,stage));
    }
 
    /** One optional seaward fork across low depositional ground. Steep fjord mouths stay single.
@@ -649,6 +649,79 @@ public final class RiverNetwork {
          for (int j=0;j<arm.length;j++) {
             int i=start+j; double hw0=widths[i]*0.55, hw1=widths[i+1]*0.55;
             arm[j]=new Segment(id,xx[j],zz[j],xx[j+1],zz[j+1],hw0,hw1,prog[i],prog[i+1],0.0,0.0,stage[i],stage[i+1],Math.max(hw0,hw1)*10.8+190.0);
+         }
+         return arm;
+      }
+      return NO_SEGMENTS;
+   }
+
+   /**
+    * Route one first-order feeder backwards from an inland trunk vertex. At each step
+    * favour a valley floor bounded by higher lateral divides, not simply higher ground.
+    * A failed candidate produces no branch (never cut a trench through a divide).
+    * Distances are in blocks. This is a local catchment proxy, not flow accumulation.
+    */
+   private Segment[] tributary(long id, double[] x, double[] z, double[] hw, double[] prog, double[] stage) {
+      final int n=x.length, steps=10;
+      long hash=TerrainNoise.hash(seed+11231L,id,0);
+      for(int attempt=0;attempt<6;attempt++) {
+         int join=Math.clamp((int)((0.28+0.38*TerrainNoise.unit(TerrainNoise.hash(hash,attempt,1)))*(n-1)),2,n-3);
+         if(hw[join]<15 || BiomeClimate.oceanWeight(seed,x[join],z[join])>0.015) continue;
+         // Avoid joining on an integer water step: the 8-block surface grid uses the
+         // highest corner, so its neighbouring cells may otherwise show an uphill tile.
+         int a0=join,b0=join;
+         while(a0>0 && Math.hypot(x[a0]-x[join],z[a0]-z[join])<50)a0--;
+         while(b0<n-1 && Math.hypot(x[b0]-x[join],z[b0]-z[join])<50)b0++;
+         if(Math.round(stage[a0])!=Math.round(stage[b0]))continue;
+         // This pilot drains lowland floodplains; upland basins retain the
+         // glacial-lake solver as sole authority (its surface can preempt stream stage).
+         if(stage[join]>BiomeClimate.SEA_LEVEL+16)continue;
+         double theta=Math.atan2(z[join-2]-z[join+2],x[join-2]-x[join+2]);
+         double side=((hash+attempt)&1)==0?1:-1;
+         final double bearing=theta+side*(0.78+0.38*TerrainNoise.unit(TerrainNoise.hash(hash,attempt,2)));
+         double dir=bearing;
+         double[] xx=new double[steps+1],zz=new double[steps+1],levels=new double[steps+1];
+         xx[0]=x[join];zz[0]=z[join];levels[0]=stage[join];
+         double prev=coarseWorldHeight(xx[0],zz[0]);
+         int count=0;
+         for(int k=1;k<=steps;k++){
+            double best=Double.POSITIVE_INFINITY,nx=0,nz=0,nd=dir,nh=prev;
+            for(int j=-2;j<=2;j++){
+               double angle=dir+j*0.19;
+               if(Math.cos(angle-bearing)<0.70) continue;
+               double ux=Math.cos(angle),uz=Math.sin(angle),a=xx[k-1]+37*ux,b=zz[k-1]+37*uz;
+               if(a*a+b*b<1500.0*1500.0 || BiomeClimate.oceanWeight(seed,a,b)>0.025 || inVolcanicCaldera(a,b,0.0))continue;
+               double h=coarseWorldHeight(a,b),dh=h-prev;
+               if(dh < -6 || dh>9 || h<levels[0]-1.5 || h>levels[0]+34) continue;
+               // Refuse to fold back onto another part of the parent trunk.
+               boolean touches=false;
+               for(int i=0;i<n;i+=2){
+                  if(k<=2 && Math.abs(i-join)<=8) continue;
+                  double limit=Math.min(k*10.0,hw[i]+12.0);
+                  if(Math.hypot(a-x[i],b-z[i])<limit){touches=true;break;}
+               }
+               if(touches)continue;
+               double l=coarseWorldHeight(a-uz*48,b+ux*48),r=coarseWorldHeight(a+uz*48,b-ux*48);
+               double confinement=Math.clamp(Math.min(l,r)-h,-8.0,8.0);
+               double cost=Math.abs(dh-1.0)*0.45-0.44*confinement+Math.abs(j)*0.37
+                   +1.4*TerrainNoise.sample(seed+11232L,a,b,120.0);
+               if(cost<best){best=cost;nx=a;nz=b;nd=angle;nh=h;}
+            }
+            if(!Double.isFinite(best))break;
+            xx[k]=nx;zz[k]=nz;dir=nd;prev=nh;count=k;
+            // Backwater stays level across the shared floodplain: the nearest channel can switch at confluence.
+            double rise=0.55*TerrainNoise.smooth(3.0*hw[join]+36,5.0*hw[join]+64,k*37.0);
+            levels[k]=Math.max(levels[k-1],Math.min(levels[k-1]+rise,nh-1.4));
+         }
+         if(count<6 || prev<levels[0]+2)continue;
+         Segment[] arm=new Segment[count];
+         double endW=Math.clamp(hw[join]*0.55,9.0,16.0);
+         for(int a=0;a<count;a++){
+            int i=count-a;double f0=i/(double)count,f1=(i-1.0)/count;
+            double w0=TerrainNoise.lerp(endW,7.5,f0),w1=TerrainNoise.lerp(endW,7.5,f1);
+            // Shared id avoids artificial cross-river width boost at this known junction.
+            arm[a]=new Segment(id,xx[i],zz[i],xx[i-1],zz[i-1],w0,w1,
+                prog[join]*(1-f0),prog[join]*(1-f1),0,0,levels[i],levels[i-1],w1*10.8+190.0);
          }
          return arm;
       }
@@ -737,6 +810,9 @@ public final class RiverNetwork {
                }
             }
             for (Segment seg : r.mouthArm) {
+               if (seg.maxX >= minX && seg.minX <= maxX && seg.maxZ >= minZ && seg.minZ <= maxZ) segList.add(seg);
+            }
+            for (Segment seg : r.feeder) {
                if (seg.maxX >= minX && seg.minX <= maxX && seg.maxZ >= minZ && seg.minZ <= maxZ) segList.add(seg);
             }
             double tarnHalo = r.tarnR * 2.5 + 40.0;
@@ -852,21 +928,25 @@ public final class RiverNetwork {
     * Lists all ocean-bound rivers whose bounding box intersects [-halfRange, +halfRange] (used by verification audits).
     */
    public List<RiverPath> collectRiversInRange(int halfRange) {
-      return collectPaths(halfRange, false);
+      return collectPaths(halfRange, 0);
    }
 
    List<RiverPath> collectDistributariesInRange(int halfRange) {
-      return collectPaths(halfRange, true);
+      return collectPaths(halfRange, 1);
    }
 
-   private List<RiverPath> collectPaths(int halfRange, boolean distributaries) {
+   List<RiverPath> collectTributariesInRange(int halfRange) {
+      return collectPaths(halfRange, 2);
+   }
+
+   private List<RiverPath> collectPaths(int halfRange, int kind) {
       int cMin = Math.floorDiv(-halfRange, SOURCE_CELL) - SEARCH_CELLS;
       int cMax = Math.floorDiv(halfRange, SOURCE_CELL) + SEARCH_CELLS;
       List<RiverPath> res = new ArrayList<>();
       for (int cz = cMin; cz <= cMax; cz++) {
          for (int cx = cMin; cx <= cMax; cx++) {
             River r = this.riverCache.get(cx, cz);
-            Segment[] chain = distributaries ? r.mouthArm : r.segments;
+            Segment[] chain = switch(kind){case 1 -> r.mouthArm; case 2 -> r.feeder; default -> r.segments;};
             if (chain.length == 0) {
                continue;
             }
@@ -946,15 +1026,15 @@ public final class RiverNetwork {
       final int sourceZ;
       final double tarnR;
       final Segment[] segments;
-      final Segment[] mouthArm;
+      final Segment[] mouthArm, feeder;
 
-      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments, Segment[] mouthArm) {
+      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments, Segment[] mouthArm, Segment[] feeder) {
          this.id = id;
          this.sourceX = sourceX;
          this.sourceZ = sourceZ;
          this.tarnR = tarnR;
          this.segments = segments;
-         this.mouthArm = mouthArm;
+         this.mouthArm = mouthArm; this.feeder=feeder;
       }
    }
 }
