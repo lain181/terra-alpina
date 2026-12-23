@@ -280,7 +280,7 @@ public final class AlpinaBiomeSource extends BiomeSource {
       int var8 = var2.waterAt(var3, var4);
       if (this.landscape.isPresent()) {
          LandscapePalette palette = this.landscape.get();
-         LandscapeEcology.Cover cover = LandscapeEcology.cover(var1.seed(), var1.climate(), var2, var3, var4, var5, var8);
+         LandscapeEcology.Cover cover = LandscapeEcology.cover(var1.seed(), var1.climate(), var1.terrain(), var2, var3, var4, var5, var8);
          Holder<Biome> ecological = switch (cover) {
             case SEA -> palette.sea();
             case DEEP_SEA -> palette.deepSea();

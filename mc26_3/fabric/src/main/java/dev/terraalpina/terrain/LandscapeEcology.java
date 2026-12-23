@@ -9,11 +9,47 @@ public final class LandscapeEcology {
    private static final ThreadLocal<double[]> PROVINCES = ThreadLocal.withInitial(() -> new double[4]);
    private LandscapeEcology() {}
 
-   public static Cover cover(long seed, ClimateEngine climate, RegionMap region, int x, int z, double h, int water) {
+   // Lookup the finished water/bed, never the biome resolver (no recursion). On a region edge
+   // use the actual neighbouring owner rather than clamping a probe to the edge of this tile.
+   private static RegionMap owner(TerrainGenerator t, RegionMap here, int x, int z, int qx, int qz) {
+      return (x>>9)==(qx>>9) && (z>>9)==(qz>>9) ? here : t.regionAt(qx,qz);
+   }
+   private static boolean marineAt(long seed,TerrainGenerator t,RegionMap here,int x,int z,int qx,int qz) {
+      RegionMap r=owner(t,here,x,z,qx,qz);
+      return r.waterAt(qx,qz)==BiomeClimate.SEA_LEVEL && r.heightAt(qx,qz)<BiomeClimate.SEA_LEVEL
+         && BiomeClimate.oceanWeight(seed,qx,qz)>0.075 && CoastalHabitat.marine(t,qx,qz);
+   }
+   private static boolean coastNearby(long seed,TerrainGenerator t,RegionMap r,int x,int z) {
+      // Fixed maximum physical width. Climate alone formerly produced a 'shore' 688 blocks inland.
+      for(int d=16;d<=40;d+=24) for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++)
+         if((dx!=0||dz!=0) && marineAt(seed,t,r,x,z,x+dx*d,z+dz*d))return true;
+      return false;
+   }
+   private static double shelfDepth(TerrainGenerator t,RegionMap here,int x,int z) {
+      // The deep-water registry labels the surrounding shelf, not an isolated deep sounding.
+      // Keep local shallow columns shallow, but filter the habitat boundary on a 128-block footprint.
+      // Cubic B-spline weights are continuous with a continuous first derivative across
+      // world-grid boundaries. Do not scatter nine widely spaced copies of the original ripple.
+      int ax=Math.floorDiv(x,48)*48, az=Math.floorDiv(z,48)*48;
+      double fx=(x-ax)/48.0, fz=(z-az)/48.0, d=0;
+      for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+         int qx=ax+48*(i-1),qz=az+48*(j-1);
+         RegionMap rr=owner(t,here,x,z,qx,qz);
+         d+=spline(i,fx)*spline(j,fz)*Math.clamp(BiomeClimate.SEA_LEVEL-rr.heightAt(qx,qz),0.0,64.0);
+      }
+      return d;
+   }
+
+   private static double spline(int i,double f){
+      double g=1.0-f;
+      return switch(i){case 0->g*g*g/6.0;case 1->(4.0-6.0*f*f+3.0*f*f*f)/6.0;
+         case 2->(4.0-6.0*g*g+3.0*g*g*g)/6.0;default->f*f*f/6.0;};
+   }
+   public static Cover cover(long seed, ClimateEngine climate, TerrainGenerator terrain, RegionMap region, int x, int z, double h, int water) {
       double sea = BiomeClimate.oceanWeight(seed,x,z);
       if (water > h) {
-         if (water == BiomeClimate.SEA_LEVEL && sea > 0.075)
-            return sea > 0.62 && water-h > 22.0 ? Cover.DEEP_SEA : Cover.SEA;
+         if (water == BiomeClimate.SEA_LEVEL && sea > 0.075 && CoastalHabitat.marine(terrain,x,z))
+            return sea > 0.62 && water-h > 7.0 && shelfDepth(terrain,region,x,z)>22.0 ? Cover.DEEP_SEA : Cover.SEA;
          if (WorldHeightField.riverValleyMask(seed,x,z) > 0.56
              && Math.abs(water - WorldHeightField.riverSurfaceRaw(seed,x,z)) <= 1.5) return Cover.RIVER;
          return Cover.LAKE;
@@ -21,7 +57,7 @@ public final class LandscapeEcology {
       double[] shape=SHAPE.get(), p=PROVINCES.get();
       region.ecologicalShape(x,z,shape);
       double grade=shape[0], crown=shape[1], wind=shape[2];
-      if (sea > 0.14 && h < 76.0 + 4.0*wind && (grade > 0.13 || sea>0.45)) return Cover.SHORE;
+      if (sea > 0.14 && h < 76.0 + 4.0*wind && (grade > 0.13 || sea>0.45) && coastNearby(seed,terrain,region,x,z)) return Cover.SHORE;
       if (BiomeClimate.spawnLock(x,z) > 0.95) return Cover.LEGACY;
       BiomeClimate.provinceWeights(seed,x,z,p);
       double snow=climate.snowLine(x,z)+58.0*TerrainNoise.smooth(0.12,0.88,p[1]);
