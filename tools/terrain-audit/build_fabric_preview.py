@@ -1,7 +1,7 @@
 """Build a LOCAL, unsigned Fabric 26.3 preview over the specific previously verified release.
 Not a source-only build; not suitable for republishing third-party assets without review.
 """
-import argparse, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
+import argparse, copy, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 
 BASE_DIGEST = "6f5ae817f28901d155341d841685f386e4a2399478499587798306007ae318f9"
@@ -73,7 +73,7 @@ def main():
         with zipfile.ZipFile(tempout,"w",compression=zipfile.ZIP_DEFLATED) as z:
             for info in original.infolist():
                 if not owned(info.filename) and info.filename not in overrides:
-                    z.writestr(info,original.read(info))
+                    z.writestr(copy.copy(info),original.read(info))
             for n,p in sorted(overrides.items()):z.write(p,n)
         with zipfile.ZipFile(tempout) as new:
             require(new.testzip() is None,"CRC validation failed.")
