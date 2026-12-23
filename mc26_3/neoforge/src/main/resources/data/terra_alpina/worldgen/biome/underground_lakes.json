@@ -1,0 +1,20 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.55,
+  "downfall": 0.86,
+  "effects": { "water_color": "#239db5" },
+  "attributes": {
+    "minecraft:visual/fog_color": "#1a4659",
+    "minecraft:visual/fog_start_distance": 28,
+    "minecraft:visual/fog_end_distance": 178,
+    "minecraft:visual/ambient_light_color": "#102630",
+    "minecraft:visual/block_light_tint": "#6beeff",
+    "minecraft:visual/water_fog_color": "#1a5566",
+    "minecraft:visual/water_fog_end_distance": 68,
+    "minecraft:visual/ambient_particles": {"modifier": "append", "argument": [{"particle":{"type":"minecraft:glow"},"probability":0.011},{"particle":{"type":"minecraft:dust","color":7073535,"scale":0.95},"probability":0.018}]},
+    "minecraft:audio/background_music": {"default":{"min_delay":10000,"max_delay":24000,"sound":"minecraft:music.overworld.lush_caves"}},
+    "minecraft:gameplay/natural_mob_spawns": {"modifier":"overlay","argument":{"spawn_costs":{},"spawns_by_category":{"ambient":[{"type":"minecraft:bat","count":5,"weight":10}],"monster":[{"type":"minecraft:spider","count":3,"weight":85},{"type":"minecraft:zombie","count":4,"weight":95},{"type":"minecraft:skeleton","count":3,"weight":85},{"type":"minecraft:creeper","count":3,"weight":80}],"underground_water_creature":[{"type":"minecraft:glow_squid","count":3,"weight":8}],"axolotls":[{"type":"minecraft:axolotl","count":2,"weight":7}]}}}
+  },
+  "carvers": [],
+  "features": [[],[],[],[],[],[],[],[],[],[],[]]
+}

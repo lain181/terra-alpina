@@ -1,0 +1,20 @@
+{
+  "has_precipitation": false,
+  "temperature": 2.0,
+  "downfall": 0.0,
+  "effects": { "water_color": "#8c3219" },
+  "attributes": {
+    "minecraft:visual/fog_color": "#3b0e08",
+    "minecraft:visual/fog_start_distance": 12,
+    "minecraft:visual/fog_end_distance": 102,
+    "minecraft:visual/ambient_light_color": "#1e0906",
+    "minecraft:visual/block_light_tint": "#ff7b3b",
+    "minecraft:visual/default_dripstone_particle": {"type":"minecraft:dripping_dripstone_lava"},
+    "minecraft:visual/ambient_particles": {"modifier": "append", "argument": [{"particle":{"type":"minecraft:ash"},"probability":0.055},{"particle":{"type":"minecraft:crimson_spore"},"probability":0.018},{"particle":{"type":"minecraft:dust","color":16734751,"scale":0.9},"probability":0.012}]},
+    "minecraft:audio/ambient_sounds": {"loop":"minecraft:ambient.nether_wastes.loop","mood":{"sound":"minecraft:ambient.nether_wastes.mood","tick_delay":6000,"block_search_extent":8,"offset":2.0},"additions":{"sound":"minecraft:ambient.nether_wastes.additions","tick_chance":0.0111}},
+    "minecraft:audio/background_music": {"default":{"min_delay":10000,"max_delay":24000,"sound":"minecraft:music.nether.nether_wastes"}},
+    "minecraft:gameplay/natural_mob_spawns": {"modifier":"overlay","argument":{"spawn_costs":{},"spawns_by_category":{"ambient":[{"type":"minecraft:bat","count":5,"weight":10}],"monster":[{"type":"minecraft:spider","count":3,"weight":85},{"type":"minecraft:zombie","count":4,"weight":80},{"type":"minecraft:skeleton","count":3,"weight":75},{"type":"minecraft:creeper","count":3,"weight":80},{"type":"minecraft:magma_cube","count":2,"weight":65}]}}}
+  },
+  "carvers": [],
+  "features": [[],[],[],[],[],[],[],[],[],[],[]]
+}

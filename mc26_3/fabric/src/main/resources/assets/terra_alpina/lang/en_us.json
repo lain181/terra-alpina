@@ -1,0 +1,15 @@
+{
+  "generator.terra_alpina.alpine": "Terra Alpina",
+  "generator.terra_alpina.alpine_fast": "Terra Alpina (Fast)",
+  "generator.terra_alpina.alpine_high": "Terra Alpina (High)",
+  "biome.terra_alpina.sunken_dunes": "Karst Cavern",
+  "biome.terra_alpina.moss_terraces": "Moss & Root Terraces",
+  "biome.terra_alpina.amethyst_faults": "Amethyst Faults",
+  "biome.terra_alpina.underground_lakes": "Underground Lakes",
+  "biome.terra_alpina.magma_calderas": "Magma Calderas",
+  "structure.terra_alpina.trial_chambers": "Terra Alpina Trial Map",
+  "biome.terra_alpina.glowing_fungal_grottos": "Glowing Fungal Grottos",
+  "biome.terra_alpina.frost_vaults": "Frost Vaults",
+  "biome.terra_alpina.basalt_reaches": "Hexagonal Basalt Reaches",
+  "biome.terra_alpina.scottish_highlands": "Scottish Highlands"
+}

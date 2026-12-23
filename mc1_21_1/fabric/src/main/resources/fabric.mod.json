@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "terra_alpina",
+  "version": "0.15.21",
+  "name": "Terra Alpina",
+  "description": "Alpine karst world generator for Minecraft 1.21.1 with tall mountain massifs, glacial lakes, 8 massive underground biomes, giant cave formations, and buried Trial Chambers.",
+  "authors": [
+    "Terra Alpina"
+  ],
+  "license": "MIT",
+  "icon": "assets/terra_alpina/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.terraalpina.TerraAlpinaFabric"
+    ],
+    "client": [
+      "dev.terraalpina.TerraAlpinaFabricClient"
+    ]
+  },
+  "mixins": [
+    "terra_alpina.mixins.json"
+  ],
+  "accessWidener": "terra_alpina.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

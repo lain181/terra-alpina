@@ -1,0 +1,55 @@
+{
+  "type": "minecraft:jigsaw",
+  "biomes": "#terra_alpina:has_structure/trial_chambers",
+  "step": "underground_structures",
+  "terrain_adaptation": "none",
+  "spawn_overrides": {
+    "ambient": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "axolotls": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "creature": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "misc": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "monster": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "underground_water_creature": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "water_ambient": {
+      "bounding_box": "piece",
+      "spawns": []
+    },
+    "water_creature": {
+      "bounding_box": "piece",
+      "spawns": []
+    }
+  },
+  "start_pool": "terra_alpina:trial/foyer",
+  "size": 3,
+  "max_distance_from_center": 104,
+  "start_height": {
+    "type": "minecraft:uniform",
+    "min_inclusive": {
+      "absolute": -38
+    },
+    "max_inclusive": {
+      "absolute": 27
+    }
+  },
+  "dimension_padding": 10,
+  "liquid_settings": "ignore_waterlogging",
+  "use_expansion_hack": false
+}

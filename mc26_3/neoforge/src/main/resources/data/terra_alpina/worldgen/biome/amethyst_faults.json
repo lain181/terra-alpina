@@ -1,0 +1,18 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.52,
+  "downfall": 0.33,
+  "effects": { "water_color": "#6846a3" },
+  "attributes": {
+    "minecraft:visual/fog_color": "#2d1b4d",
+    "minecraft:visual/fog_start_distance": 20,
+    "minecraft:visual/fog_end_distance": 136,
+    "minecraft:visual/ambient_light_color": "#170e2b",
+    "minecraft:visual/block_light_tint": "#c69cff",
+    "minecraft:visual/ambient_particles": {"modifier": "append", "argument": [{"particle":{"type":"minecraft:end_rod"},"probability":0.007},{"particle":{"type":"minecraft:dust","color":12090623,"scale":0.85},"probability":0.028}]},
+    "minecraft:audio/background_music": {"default":{"min_delay":10000,"max_delay":24000,"sound":"minecraft:music.overworld.dripstone_caves"}},
+    "minecraft:gameplay/natural_mob_spawns": {"modifier":"overlay","argument":{"spawn_costs":{},"spawns_by_category":{"ambient":[{"type":"minecraft:bat","count":5,"weight":10}],"monster":[{"type":"minecraft:spider","count":3,"weight":85},{"type":"minecraft:zombie","count":4,"weight":95},{"type":"minecraft:skeleton","count":3,"weight":85},{"type":"minecraft:creeper","count":3,"weight":80}]}}}
+  },
+  "carvers": [],
+  "features": [[],[],[],[],[],[],[],[],[],[],[]]
+}

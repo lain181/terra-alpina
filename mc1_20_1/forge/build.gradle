@@ -1,0 +1,78 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.149'
+}
+
+group = 'dev.terraalpina'
+version = project.mod_version
+
+base {
+    archivesName = 'terra-alpina'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir '../../shared-terrain/src/main/java'
+            srcDir '../common/src/main/java'
+        }
+        resources {
+            srcDir '../common/src/main/resources'
+        }
+    }
+}
+
+legacyForge {
+    version = project.forge_version
+
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+
+    mods {
+        terra_alpina {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+mixin {
+    add(sourceSets.main, 'terra_alpina.refmap.json')
+    config('terra_alpina.mixins.json')
+}
+
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    filesMatching('terra_alpina.mixins.json') {
+        filter { String line ->
+            line.contains('"compatibilityLevel"') ? line + '\n  "refmap": "terra_alpina.refmap.json",' : line
+        }
+    }
+}
+
+jar {
+    manifest {
+        attributes([
+                'Specification-Title'   : 'Terra Alpina',
+                'Specification-Version' : '0.15.21',
+                'Implementation-Title'  : project.name,
+                'Implementation-Version': project.version,
+                'MixinConfigs'          : 'terra_alpina.mixins.json'
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}

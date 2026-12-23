@@ -1,0 +1,21 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.68,
+  "downfall": 0.88,
+  "effects": { "water_color": "#2466e0" },
+  "attributes": {
+    "minecraft:visual/fog_color": "#091b42",
+    "minecraft:visual/fog_start_distance": 16,
+    "minecraft:visual/fog_end_distance": 118,
+    "minecraft:visual/ambient_light_color": "#0b1a40",
+    "minecraft:visual/block_light_tint": "#59a9ff",
+    "minecraft:visual/water_fog_color": "#0b2459",
+    "minecraft:visual/water_fog_end_distance": 56,
+    "minecraft:visual/ambient_particles": {"modifier": "append", "argument": [{"particle":{"type":"minecraft:warped_spore"},"probability":0.028},{"particle":{"type":"minecraft:dust_color_transition","from_color":2401535,"to_color":7856383,"scale":0.95},"probability":0.032},{"particle":{"type":"minecraft:glow"},"probability":0.014}]},
+    "minecraft:audio/ambient_sounds": {"loop":"minecraft:ambient.warped_forest.loop","mood":{"sound":"minecraft:ambient.warped_forest.mood","tick_delay":6000,"block_search_extent":8,"offset":2.0},"additions":{"sound":"minecraft:ambient.warped_forest.additions","tick_chance":0.009}},
+    "minecraft:audio/background_music": {"default":{"min_delay":10000,"max_delay":24000,"sound":"minecraft:music.nether.warped_forest"}},
+    "minecraft:gameplay/natural_mob_spawns": {"modifier":"overlay","argument":{"spawn_costs":{},"spawns_by_category":{"ambient":[{"type":"minecraft:bat","count":5,"weight":10}],"monster":[{"type":"minecraft:spider","count":3,"weight":85},{"type":"minecraft:zombie","count":4,"weight":95},{"type":"minecraft:skeleton","count":3,"weight":85},{"type":"minecraft:creeper","count":3,"weight":80}]}}}
+  },
+  "carvers": [],
+  "features": [[],[],[],[],[],[],[],[],[],[],[]]
+}

@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.terraalpina.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "FeaturePoolElementMixin",
+    "SinglePoolElementMixin"
+  ],
+  "client": [
+    "BiomeColorsMixin",
+    "OverworldEffectsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,34 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="terra_alpina"
+version="0.15.21"
+displayName="Terra Alpina"
+iconFile="assets/terra_alpina/icon.png"
+authors="Terra Alpina"
+description='''Alpine karst world generator for Minecraft 26.3 with tall mountain massifs, glacial lakes, 8 massive underground biomes, giant cave formations, and buried Trial Chambers.'''
+
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"
+
+[[mixins]]
+config="terra_alpina.village.mixins.json"
+
+[[mixins]]
+config="terra_alpina.client.mixins.json"
+
+[[dependencies.terra_alpina]]
+modId="neoforge"
+type="required"
+versionRange="[26.3,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.terra_alpina]]
+modId="minecraft"
+type="required"
+versionRange="[26.3,26.4)"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,17 @@
+{
+    "generator.terra_alpina.alpine":  "Terra Alpina",
+    "generator.terra_alpina.alpine_fast":  "Terra Alpina (Р±С‹СЃС‚СЂС‹Р№)",
+    "generator.terra_alpina.alpine_high":  "Terra Alpina (РІС‹СЃРѕРєРѕРµ РєР°С‡РµСЃС‚РІРѕ)",
+    "biome.terra_alpina.sunken_dunes":  "РџРѕРґР·РµРјРЅР°СЏ РїРѕР»РѕСЃС‚СЊ",
+    "biome.terra_alpina.moss_terraces":  "РњС€РёСЃС‚Рѕ-РєРѕСЂРЅРµРІС‹Рµ С‚РµСЂСЂР°СЃС‹",
+    "biome.terra_alpina.amethyst_faults":  "РђРјРµС‚РёСЃС‚РѕРІС‹Рµ СЂР°Р·Р»РѕРјС‹",
+    "biome.terra_alpina.underground_lakes":  "РџРѕРґР·РµРјРЅС‹Рµ РѕР·С‘СЂР°",
+    "biome.terra_alpina.magma_calderas":  "Р›Р°РІРѕРІС‹Рµ РєР°Р»СЊРґРµСЂС‹",
+    "structure.terra_alpina.trial_chambers":  "РљР°СЂС‚Р° Р°Р»СЊРїРёР№СЃРєРёС… РёСЃРїС‹С‚Р°РЅРёР№",
+    "biome.terra_alpina.glowing_fungal_grottos":  "РЎРІРµС‚СЏС‰РёРµСЃСЏ РіСЂРёР±РЅС‹Рµ РіСЂРѕС‚С‹",
+    "biome.terra_alpina.frost_vaults":  "РРЅРµРµРІС‹Рµ СЃРІРѕРґС‹",
+    "biome.terra_alpina.basalt_reaches":  "Р“РµРєСЃР°РіРѕРЅР°Р»СЊРЅС‹Р№ Р±Р°Р·Р°Р»СЊС‚",
+    "block.terra_alpina.yellow_poplar_leaves":  "Жёлтая листва тополя",
+    "block.terra_alpina.orange_poplar_leaves":  "Оранжевая листва тополя",
+    "block.terra_alpina.red_poplar_leaves":  "Красная листва тополя"
+}

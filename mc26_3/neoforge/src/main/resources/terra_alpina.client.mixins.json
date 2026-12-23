@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "dev.terraalpina.mixin",
+  "client": ["BiomeColorsMixin"],
+  "injectors": {"defaultRequire": 1}
+}

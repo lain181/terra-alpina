@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="terra_alpina"
+version="0.15.21"
+displayName="Terra Alpina"
+logoFile="assets/terra_alpina/icon.png"
+authors="Terra Alpina"
+description='''Alpine karst world generator for Minecraft 1.20.1 with tall mountain massifs, glacial lakes, 8 massive underground biomes, and giant cave formations.'''
+
+[[dependencies.terra_alpina]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.terra_alpina]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,532 @@
+package dev.terraalpina.terrain;
+
+/**
+ * Pre-erosion, pre-hydrology partition-of-unity HeightField.Area.
+ * Combines Alpine, Scottish/Westfjords, Boreal Plain, and Volcanic/Sulfur Caldera relief cleanly,
+ * carves a continuous Worley (F2-F1) dendritic river network, and plunges into open oceans at SEA_LEVEL = 64.
+ */
+public final class WorldHeightField implements HeightField.Area {
+   private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[5]);
+   private final long seed;
+   private final GlacialRanges alpine;
+
+   WorldHeightField(long seed, GlacialRanges alpine) {
+      this.seed = seed;
+      this.alpine = alpine;
+      RiverNetwork.register(seed, alpine);
+   }
+
+   boolean usesAlpineErosion() {
+      return this.alpine.usesAlpineErosion();
+   }
+
+   @Override
+   public HeightField forArea(int minX, int minZ, int maxX, int maxZ) {
+      HeightField alpineField = this.alpine.forArea(minX, minZ, maxX, maxZ);
+      return (x, z) -> {
+         double ah = alpineField.elevation(x, z);
+         return blendedElevation(this.seed, x, z, ah);
+      };
+   }
+
+   void sampleGrid(int originX, int originZ, int spacing, int width, float[] out) {
+      this.alpine.sampleGrid(originX, originZ, spacing, width, out);
+      double[] w = new double[4];
+      for (int gz = 0; gz < width; gz++) {
+         int z = originZ + gz * spacing;
+         int row = gz * width;
+         for (int gx = 0; gx < width; gx++) {
+            int x = originX + gx * spacing;
+            int idx = row + gx;
+            out[idx] = (float)blendedElevation(this.seed, x, z, out[idx], w);
+         }
+      }
+   }
+
+   private static double blendedElevation(long seed, double x, double z, double alpineH) {
+      double[] w = new double[4];
+      return blendedElevation(seed, x, z, alpineH, w);
+   }
+
+   private static double blendedElevation(long seed, double x, double z, double alpineH, double[] w) {
+      double[] rv = RIVER_SCRATCH.get();
+      RiverNetwork.forSeed(seed).sample(x, z, rv);
+      BiomeClimate.provinceWeights(seed, x, z, w);
+      double riverSurf = riverSurfaceRaw(seed, x, z);
+      double uplift = riverSurf - BiomeClimate.SEA_LEVEL;
+      double h = 0.0;
+      if (w[0] > 0.0005) {
+         h += w[0] * (alpineElevation(seed, x, z, alpineH) + uplift);
+      }
+      if (w[1] > 0.0005) {
+         h += w[1] * (scottishElevation(seed, x, z, alpineH) + uplift);
+      }
+      if (w[2] > 0.0005) {
+         h += w[2] * (borealPlainElevation(seed, x, z) + uplift);
+      }
+      if (w[3] > 0.0005) {
+         h += w[3] * volcanicElevation(seed, x, z, alpineH, uplift);
+      }
+      h = applyContinentalRivers(seed, x, z, h, riverSurf, w, rv);
+      return applyOceanCoast(seed, x, z, h, w, rv);
+   }
+
+   @Override
+   public void finishGrid(int originX, int originZ, int spacing, int width, float[] elevations) {
+      float[] preFinish = elevations.clone();
+      this.alpine.finishGrid(originX, originZ, spacing, width, elevations);
+      RiverNetwork rn = RiverNetwork.forSeed(this.seed);
+      double[] rv = RIVER_SCRATCH.get();
+      double[] pw = new double[4];
+      for (int gz = 0; gz < width; gz++) {
+         int z = originZ + gz * spacing;
+         int row = gz * width;
+         for (int gx = 0; gx < width; gx++) {
+            int x = originX + gx * spacing;
+            int idx = row + gx;
+            BiomeClimate.provinceWeights(this.seed, x, z, pw);
+            double pre = preFinish[idx];
+            double seaW = BiomeClimate.oceanWeight(this.seed, x, z);
+            rn.sample(x, z, rv);
+            double tarnVal = rv[3];
+            double riverW = Math.max(tarnVal, 1.0 - TerrainNoise.smooth(rv[1] * 0.85, rv[1] * 8.4 + 130.0, rv[0]));
+            double riverSurf = riverSurfaceRaw(this.seed, x, z);
+            double lowRiverDamp = riverW * (1.0 - TerrainNoise.smooth(Math.max(92.0, riverSurf + 18.0), riverSurf + 66.0, pre));
+            double coastDamp = seaW * (1.0 - TerrainNoise.smooth(115.0, 175.0, pre));
+            double basin = pw[3] > 0.35 ? geothermalBasinMask(this.seed, x, z) : 0.0;
+            double damp = Math.min(1.0, 0.55 * pw[0] + pw[2] + 0.78 * pw[3] + coastDamp + lowRiverDamp + basin);
+            if (damp > 0.0005) {
+               elevations[idx] = (float)TerrainNoise.lerp(elevations[idx], pre, damp);
+            }
+
+            double sv = pw[1] + 0.25 * pw[3];
+            if (sv > 0.05 && pre > 88.0F && basin < 0.45) {
+               int x0 = Math.max(0, gx - 1);
+               int x1 = Math.min(width - 1, gx + 1);
+               int z0 = Math.max(0, gz - 1);
+               int z1 = Math.min(width - 1, gz + 1);
+               double dx = (preFinish[row + x1] - preFinish[row + x0]) / ((double)(x1 - x0) * spacing);
+               double dz = (preFinish[z1 * width + gx] - preFinish[z0 * width + gx]) / ((double)(z1 - z0) * spacing);
+               double slope = Math.sqrt(dx * dx + dz * dz);
+               double flankMask = TerrainNoise.smooth(0.05, 0.45, sv)
+                  * TerrainNoise.smooth(88.0, 142.0, pre)
+                  * TerrainNoise.smooth(0.22, 0.65, slope)
+                  * (1.0 - TerrainNoise.smooth(0.10, 0.45, basin))
+                  * (1.0 - TerrainNoise.smooth(0.32, 0.62, seaW));
+               if (flankMask > 0.001) {
+                  double rx = x * 0.92 + z * 0.39;
+                  double rz = z * 0.92 - x * 0.39;
+                  double w1 = 24.0 * TerrainNoise.sample(this.seed + 6811L, x, z, 96.0);
+                  double w2 = 20.0 * TerrainNoise.sample(this.seed + 6812L, x, z, 104.0);
+                  double flute = TerrainNoise.sample(this.seed + 6813L, rx + w1, (rz + w2) * 0.65, 110.0);
+                  double chute = 1.0 - TerrainNoise.smooth(0.015, 0.32, Math.abs(flute));
+                  double ribRaw = 1.0 - Math.abs(TerrainNoise.sample(this.seed + 6814L, (rx + w1 * 0.4) * 0.72, rz, 92.0));
+                  double rib = 4.5 * (ribRaw * ribRaw - 0.34);
+                  double strataMod = TerrainNoise.smooth(-0.45, 0.55, TerrainNoise.sample(this.seed + 6815L, x, z, 138.0));
+                  double delta = flankMask * (rib - (3.8 + 2.8 * strataMod) * chute);
+                  double minFlankFloor = riverW > 0.05 ? Math.max(84.0, riverSurf + 3.0) : 84.0;
+                  elevations[idx] = (float)Math.max(minFlankFloor, elevations[idx] + delta);
+               }
+            }
+
+            // Post-erosion unbroken river channel clearance (strictly carve-only, zero plasticine levees)
+            if (rv[0] < rv[1] * 2.60 || rv[2] > 0.01) {
+               double chan = Math.max(rv[2], 1.0 - TerrainNoise.smooth(rv[1] * 0.85, rv[1] * 1.32, rv[0]));
+               double depth = TerrainNoise.lerp(4.0, 8.5, rv[4]);
+               double targetBed = seaW > 0.02 ? Math.min(54.0, riverSurf - depth) : riverSurf - depth;
+               if (rv[2] > 0.02) {
+                  targetBed = Math.min(targetBed, riverSurf - 4.5);
+               }
+               if (chan > 0.0) {
+                  elevations[idx] = (float)TerrainNoise.lerp(elevations[idx], Math.min(elevations[idx], targetBed), chan);
+               } else if (seaW <= 0.01 && rv[2] <= 0.01 && rv[0] < rv[1] * 2.60) {
+                  double collarT = TerrainNoise.smooth(rv[1] * 1.32, rv[1] * 2.60, rv[0]);
+                  double bankCeil = riverSurf + TerrainNoise.lerp(2.6, 11.0, collarT);
+                  if (elevations[idx] > bankCeil) {
+                     elevations[idx] = (float)TerrainNoise.lerp(bankCeil, elevations[idx], collarT);
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   /**
+    * Pre-erosion terrain sculptor for Scottish Highlands & Westfjords built directly on GlacialRanges (alpineH):
+    * Preserves jagged serrated ridge spines, branching spurs, cirques, and eroded U-valleys with zero flat tabletop caps.
+    */
+   static double scottishElevation(long seed, double x, double z, double alpineH) {
+      double vx = x + 165.0 * TerrainNoise.sample(seed + 6101L, x, z, 480.0)
+         + 42.0 * TerrainNoise.sample(seed + 6102L, x, z, 155.0);
+      double vz = z + 165.0 * TerrainNoise.sample(seed + 6103L, x, z, 480.0)
+         + 42.0 * TerrainNoise.sample(seed + 6104L, x, z, 155.0);
+
+      double above = Math.max(0.0, alpineH - 72.0);
+      double baseBench = 71.0 + 0.36 * above;
+      double escarT = Math.min(1.55, Math.max(0.0, above - 48.0) / 215.0);
+      double escarpment = 102.0 * Math.pow(escarT, 1.32) * TerrainNoise.smooth(32.0, 118.0, above);
+      double raw = baseBench + escarpment;
+
+      double benchZone = TerrainNoise.smooth(22.0, 70.0, above) * (1.0 - TerrainNoise.smooth(145.0, 215.0, above));
+      if (benchZone > 0.001) {
+         double bWarp = 18.0 * TerrainNoise.sample(seed + 6145L, vx, vz, 220.0);
+         double bPhase = (raw + bWarp) / 36.0;
+         double bFrac = bPhase - Math.floor(bPhase);
+         double bStep = (TerrainNoise.smooth(0.18, 0.72, bFrac) - bFrac) * 6.5;
+         raw += bStep * benchZone;
+      }
+
+      double slopeMask = TerrainNoise.smooth(24.0, 108.0, above);
+      if (slopeMask > 0.0) {
+         double r1 = 1.0 - Math.abs(TerrainNoise.sample(seed + 6141L, vx * 0.86 - vz * 0.51, vz * 0.86 + vx * 0.51, 460.0));
+         double r2 = 1.0 - Math.abs(TerrainNoise.sample(seed + 6142L, vx * 0.54 + vz * 0.84, vz * 0.54 - vx * 0.84, 215.0));
+         double areteMod = (0.68 * r1 + 0.32 * r2 - 0.48) * 24.0;
+         raw += areteMod * slopeMask;
+      }
+
+      return Math.max(69.0, raw);
+   }
+
+   /**
+    * Pre-erosion terrain sculptor for Northern Boreal Plain Forests & Rolling Misty Forested Hills:
+    * Gentle low taiga plains (Y ~ 68..86) grading into soft rolling hills (Y ~ 88..146).
+    * Continuous rivers flow through these plains via applyContinentalRivers.
+    */
+   static double alpineElevation(long seed, double x, double z, double alpineH) {
+      if (alpineH <= 95.0) {
+         return alpineH;
+      }
+      double above = alpineH - 95.0;
+      // Lauterbrunnen/Swiss Alps calibration: steepen sweeping lower-to-mid glacial U-valley walls
+      // while gently rounding extreme summit needles above 460m into broad cirques & pyramid shoulders.
+      double wallLift = 38.0 * TerrainNoise.smooth(25.0, 235.0, above);
+      double h = alpineH + wallLift;
+      if (h > 460.0) {
+         h = 460.0 + (h - 460.0) * 0.65;
+      }
+      return h;
+   }
+
+   static double borealPlainElevation(long seed, double x, double z) {
+      double vx = x + 120.0 * TerrainNoise.sample(seed + 6301L, x, z, 460.0);
+      double vz = z + 120.0 * TerrainNoise.sample(seed + 6302L, x, z, 460.0);
+      // Lapland/Oulanka-calibrated undulating taiga plain (p50 ~0.09-0.11 instead of dead-flat 0.05)
+      double swell = 0.58 * TerrainNoise.sample(seed + 6311L, vx, vz, 380.0)
+         + 0.28 * TerrainNoise.sample(seed + 6312L, vx, vz, 150.0)
+         + 0.14 * TerrainNoise.sample(seed + 6313L, x, z, 68.0);
+      double microRoll = TerrainNoise.sample(seed + 6314L, x, z, 44.0);
+      double plainHeight = 76.5 + 14.5 * swell + 3.8 * microRoll;
+
+      // Broad domed boreal fells / rolling forested hills (relief ~110-140m, gentle domes, zero cliffs)
+      double hillWave = TerrainNoise.smooth(-0.18, 0.56, TerrainNoise.sample(seed + 6305L, vx, vz, 880.0));
+      double rollingNoise = 0.68 * TerrainNoise.sample(seed + 6306L, vx, vz, 680.0)
+         + 0.32 * TerrainNoise.sample(seed + 6307L, vx, vz, 270.0);
+      double rollingHills = 88.0 + 62.0 * Math.pow(Math.max(0.0, 0.54 + 0.46 * rollingNoise), 1.08);
+      return Math.max(68.5, TerrainNoise.lerp(plainHeight, rollingHills, hillWave));
+   }
+
+   static double rawBasinField(long seed, double x, double z) {
+      double vx = x + 150.0 * TerrainNoise.sample(seed + 6401L, x, z, 460.0)
+         + 38.0 * TerrainNoise.sample(seed + 6405L, x, z, 140.0);
+      double vz = z + 150.0 * TerrainNoise.sample(seed + 6402L, x, z, 460.0)
+         + 38.0 * TerrainNoise.sample(seed + 6406L, x, z, 140.0);
+      return 0.70 * TerrainNoise.sample(seed + 6441L, vx, vz, 740.0)
+         + 0.30 * TerrainNoise.sample(seed + 6442L, vx, vz, 310.0);
+   }
+
+   /**
+    * Broad organic caldera basin mask in [0.0, 1.0] for Terralith/Lithosphere geothermal sulfur plains.
+    * Strictly isolated inland (oceanWeight <= 0.0005 && continentalness > 0.14) so Y=78 pools never meet Y=64 sea.
+    */
+   public static double geothermalBasinMask(long seed, double x, double z) {
+      double vw = BiomeClimate.volcanicHighlandWeight(seed, x, z);
+      if (vw <= 0.45) {
+         return 0.0;
+      }
+      double seaW = BiomeClimate.oceanWeight(seed, x, z);
+      if (seaW > 0.0005) {
+         return 0.0;
+      }
+      double c = BiomeClimate.continentalness(seed, x, z);
+      if (c <= 0.22) {
+         return 0.0;
+      }
+      double rvMask = riverValleyMask(seed, x, z);
+      if (rvMask >= 0.45) {
+         return 0.0;
+      }
+      double inlandFade = TerrainNoise.smooth(0.22, 0.42, c);
+      double riverFade = 1.0 - TerrainNoise.smooth(0.02, 0.45, rvMask);
+      return TerrainNoise.smooth(0.45, 0.82, vw)
+         * inlandFade
+         * riverFade
+         * TerrainNoise.smooth(0.02, 0.48, rawBasinField(seed, x, z));
+   }
+
+   /**
+    * Warped multi-lobed field for irregular geothermal sulfur & travertine pools.
+    */
+   public static double sulfurPoolField(long seed, double x, double z) {
+      double px = x + 36.0 * TerrainNoise.sample(seed + 6451L, x, z, 120.0);
+      double pz = z + 36.0 * TerrainNoise.sample(seed + 6452L, x, z, 120.0);
+      return 0.64 * TerrainNoise.sample(seed + 6453L, px, pz, 115.0)
+         + 0.36 * TerrainNoise.sample(seed + 6454L, px, pz, 46.0);
+   }
+
+   /**
+    * Pre-erosion terrain sculptor for GlacialRanges-driven Volcanic Highlands, Rugged Lava Ridges & Stepped Terralith Calderas.
+    */
+   static double volcanicDryElevation(long seed, double x, double z, double alpineH, double uplift) {
+      double vx = x + 150.0 * TerrainNoise.sample(seed + 6401L, x, z, 480.0)
+         + 36.0 * TerrainNoise.sample(seed + 6405L, x, z, 155.0);
+      double vz = z + 150.0 * TerrainNoise.sample(seed + 6402L, x, z, 480.0)
+         + 36.0 * TerrainNoise.sample(seed + 6406L, x, z, 155.0);
+
+      double above = Math.max(0.0, alpineH - 74.0);
+      // Landmannalaugar-calibrated concave-upward profile:
+      // broad low-slope lava plains & ash flats (<0.15) rising monotonically into stepped volcanic ridges.
+      double t = Math.min(1.65, above / 360.0);
+      double baseVolc = 76.0 + 0.08 * above + 92.0 * Math.pow(t, 1.80) + uplift;
+
+      // Subtle stepped basalt/rhyolite benches along mid/upper flanks
+      double benchZone = TerrainNoise.smooth(75.0, 150.0, above) * (1.0 - TerrainNoise.smooth(240.0, 340.0, above));
+      if (benchZone > 0.001) {
+         double bWarp = 16.0 * TerrainNoise.sample(seed + 6428L, vx, vz, 240.0);
+         double bPhase = (baseVolc + bWarp) / 34.0;
+         double bFrac = bPhase - Math.floor(bPhase);
+         baseVolc += (TerrainNoise.smooth(0.18, 0.74, bFrac) - bFrac) * 3.8 * benchZone;
+      }
+
+      // Broad cohesive volcanic buttresses (lower cliff bend, closer to Iceland 5.5 deg)
+      double rib1 = 1.0 - Math.abs(TerrainNoise.sample(seed + 6426L, vx * 0.85 - vz * 0.52, vz * 0.85 + vx * 0.52, 280.0));
+      double rib2 = 1.0 - Math.abs(TerrainNoise.sample(seed + 6427L, vx * 0.52 + vz * 0.85, vz * 0.52 - vx * 0.85, 130.0));
+      double lavaRib = 0.70 * Math.pow(rib1, 1.30) + 0.30 * Math.pow(rib2, 1.30);
+      double valleyHummock = 3.0 * (lavaRib - 0.34) * (1.0 - TerrainNoise.smooth(86.0 + uplift, 114.0 + uplift, baseVolc));
+      double slopeRib = 7.0 * (lavaRib - 0.38) * TerrainNoise.smooth(98.0 + uplift, 170.0 + uplift, baseVolc);
+      return Math.max(78.5 + uplift, baseVolc + valleyHummock + slopeRib);
+   }
+
+   static double volcanicElevation(long seed, double x, double z, double alpineH, double uplift) {
+      double vx = x + 140.0 * TerrainNoise.sample(seed + 6401L, x, z, 440.0)
+         + 36.0 * TerrainNoise.sample(seed + 6405L, x, z, 135.0);
+      double vz = z + 140.0 * TerrainNoise.sample(seed + 6402L, x, z, 440.0)
+         + 36.0 * TerrainNoise.sample(seed + 6406L, x, z, 135.0);
+
+      double dryVolcanic = volcanicDryElevation(seed, x, z, alpineH, uplift);
+
+      double basin = geothermalBasinMask(seed, x, z);
+      if (basin <= 0.0) {
+         return dryVolcanic;
+      }
+
+      double valleyFloor = 81.6 + 1.8 * TerrainNoise.sample(seed + 6443L, x, z, 95.0)
+         + 0.6 * TerrainNoise.sample(seed + 6444L, x, z, 38.0);
+      double calderaBlend = Math.pow(basin, 0.85);
+      double h = TerrainNoise.lerp(dryVolcanic, valleyFloor, calderaBlend);
+
+      double poolZone = TerrainNoise.smooth(0.42, 0.72, basin);
+      if (poolZone > 0.0) {
+         double pf = sulfurPoolField(seed, x, z);
+         double poolMask = poolZone * TerrainNoise.smooth(-0.02, 0.34, pf);
+         double poolFloor = 66.2 + 4.2 * (1.0 - TerrainNoise.smooth(0.10, 0.65, pf))
+            + 0.8 * TerrainNoise.sample(seed + 6455L, x, z, 28.0);
+         double innerRimMask = poolZone * TerrainNoise.smooth(-0.14, 0.06, pf) * (1.0 - poolMask);
+         double outerShelfMask = poolZone * TerrainNoise.smooth(-0.28, -0.06, pf) * (1.0 - TerrainNoise.smooth(-0.14, 0.06, pf));
+         h = TerrainNoise.lerp(h, 80.8 + 0.5 * TerrainNoise.sample(seed + 6457L, x, z, 42.0), outerShelfMask * 0.76);
+         h = TerrainNoise.lerp(h, 79.0 + 0.35 * TerrainNoise.sample(seed + 6456L, x, z, 36.0), innerRimMask * 0.85);
+         h = TerrainNoise.lerp(h, poolFloor, poolMask);
+      }
+      return h;
+   }
+
+   /**
+    * Smooth downhill river water surface elevation in blocks: starts in high mountain/highland interiors (Y ~ 74..96)
+    * and descends gently (gradient <= 0.045 blocks/block) to SEA_LEVEL = 64 at ocean estuaries.
+    */
+   public static double riverSurfaceRaw(long seed, double x, double z) {
+      double distSq = x * x + z * z;
+      if (distSq <= 1150.0 * 1150.0) {
+         return BiomeClimate.SEA_LEVEL;
+      }
+      double c = BiomeClimate.continentalness(seed, x, z);
+      double coastFade = TerrainNoise.smooth(0.04, 0.14, c);
+      if (coastFade <= 0.0005) {
+         return BiomeClimate.SEA_LEVEL;
+      }
+      double mc = BiomeClimate.macroContinentalness(seed, x, z);
+      double inland = TerrainNoise.smooth(0.04, 0.62, mc);
+      if (inland <= 0.0005) {
+         return BiomeClimate.SEA_LEVEL;
+      }
+      double spawnFade = TerrainNoise.smooth(1150.0, 1750.0, Math.sqrt(distSq));
+      double t = BiomeClimate.temperature(seed, x, z);
+      double m = BiomeClimate.moisture(seed, x, z);
+      double plainSmooth = TerrainNoise.smooth(-0.10, 0.55, -0.55 * t - 0.55 * m);
+      double plainScale = 1.0 - 0.65 * plainSmooth;
+      double headLift = 0.72 + 0.28 * TerrainNoise.smooth(-0.25, 0.65, TerrainNoise.sample(seed + 6755L, x, z, 3800.0));
+      return BiomeClimate.SEA_LEVEL + 32.0 * coastFade * inland * spawnFade * plainScale * headLift;
+   }
+
+   /**
+    * Water level for an active downhill watershed river channel or highland spring tarn, or 0 outside channels.
+    */
+   public static int riverWaterLevelAt(long seed, double x, double z) {
+      double distSq = x * x + z * z;
+      if (distSq <= 1150.0 * 1150.0 || BiomeClimate.oceanWeight(seed, x, z) > 0.02) {
+         return 0;
+      }
+      double[] rv = RIVER_SCRATCH.get();
+      RiverNetwork.forSeed(seed).sample(x, z, rv);
+      if (rv[0] < rv[1] * 1.40 || rv[2] > 0.02) {
+         return Math.max(BiomeClimate.SEA_LEVEL, (int)Math.round(riverSurfaceRaw(seed, x, z)));
+      }
+      return 0;
+   }
+
+   /**
+    * Smooth river valley proximity mask in [0.0, 1.0] for GlacialLakes suppression and narrow channel detection.
+    */
+   public static double riverValleyMask(long seed, double x, double z) {
+      double distSq = x * x + z * z;
+      if (distSq <= 1150.0 * 1150.0) {
+         return 0.0;
+      }
+      double[] rv = RIVER_SCRATCH.get();
+      RiverNetwork.forSeed(seed).sample(x, z, rv);
+      double segV = rv[0] >= rv[1] * 4.0 ? 0.0 : 1.0 - TerrainNoise.smooth(rv[1] * 0.85, rv[1] * 4.0, rv[0]);
+      return Math.max(rv[3], segV);
+   }
+
+   /**
+    * Full gorge influence mask in [0.0, 1.0] covering widened spur-warped mountain river aprons.
+    */
+   public static double riverInfluenceMask(long seed, double x, double z) {
+      double distSq = x * x + z * z;
+      if (distSq <= 1150.0 * 1150.0) {
+         return 0.0;
+      }
+      double[] rv = RIVER_SCRATCH.get();
+      RiverNetwork.forSeed(seed).sample(x, z, rv);
+      double maxReach = rv[1] * 8.4 + 130.0;
+      double segV = rv[0] >= maxReach ? 0.0 : 1.0 - TerrainNoise.smooth(rv[1] * 0.85, maxReach, rv[0]);
+      return Math.max(rv[3], segV);
+   }
+
+   private static double applyContinentalRivers(long seed, double x, double z, double h, double riverSurface, double[] w, double[] rv) {
+      double distSq = x * x + z * z;
+      if (distSq <= 1150.0 * 1150.0) {
+         return h;
+      }
+      double d = rv[0];
+      double halfW = rv[1];
+      double tarnChan = rv[2];
+      double tarnVal = rv[3];
+      double prog = rv[4];
+      if (d >= halfW * 8.4 + 130.0 && tarnVal <= 0.0005) {
+         return h;
+      }
+
+      double seaW = BiomeClimate.oceanWeight(seed, x, z);
+      double mountFactor = TerrainNoise.smooth(riverSurface + 18.0, riverSurface + 145.0, h);
+      double outerMult = TerrainNoise.lerp(2.8, 8.2, mountFactor);
+      double outerSpurFade = TerrainNoise.smooth(halfW * 2.0, halfW * 4.5, d);
+      double spurWarp = (32.0 * TerrainNoise.sample(seed + 6721L, x, z, 210.0)
+         + 15.0 * TerrainNoise.sample(seed + 6722L, x, z, 82.0)) * outerSpurFade;
+      double gully = 1.0 - Math.abs(TerrainNoise.sample(seed + 6724L, x * 0.8 + z * 0.6, z * 0.8 - x * 0.6, 130.0));
+      double gullyCut = 52.0 * Math.pow(gully, 2.2) * mountFactor * TerrainNoise.smooth(halfW * 1.4, halfW * 3.2, d);
+      double dValley = Math.max(halfW * 0.95, d + spurWarp - gullyCut);
+      double segValley = 1.0 - TerrainNoise.smooth(halfW * 0.95, halfW * outerMult, dValley);
+      double valleyBlend = Math.max(tarnVal, segValley);
+      if (valleyBlend <= 0.0005) {
+         return h;
+      }
+
+      double nearBank = 1.0 - TerrainNoise.smooth(halfW * 1.15, halfW * 2.25, d);
+      double innerCap = Math.max(tarnChan, nearBank);
+      double bankTarget = riverSurface + TerrainNoise.lerp(4.0, 2.2, innerCap)
+         + (1.0 - innerCap * 0.7) * 2.0 * TerrainNoise.sample(seed + 6712L, x, z, 140.0);
+      double clearBlend = Math.max(valleyBlend * 0.95, innerCap);
+      double res = TerrainNoise.lerp(h, Math.min(h, bankTarget), clearBlend);
+
+      // Downhill riverbed carved below riverSurface: shallower mountain headwaters, deeper downstream Amazon trunk & estuary
+      double chanBlend = Math.max(tarnChan, 1.0 - TerrainNoise.smooth(halfW * 0.85, halfW * 1.32, d));
+      double depthScale = TerrainNoise.lerp(4.2, 9.0, prog) + 5.0 * TerrainNoise.smooth(0.02, 0.35, seaW);
+      double riverBed = riverSurface - depthScale - 1.2 * TerrainNoise.sample(seed + 6711L, x, z, 85.0);
+      if (tarnChan > 0.02) {
+         riverBed = Math.min(riverBed, riverSurface - 4.5 * tarnChan - 1.0);
+      }
+      return TerrainNoise.lerp(res, riverBed, chanBlend);
+   }
+
+   /**
+    * Universal continental coastline transition into real open oceans (SEA_LEVEL = 64):
+    * Mountain ridges jut out as dramatic headlands/fjords directly into deep water; traced river mouths open cleanly into bays.
+    */
+   private static double applyOceanCoast(long seed, double x, double z, double h, double[] w, double[] rv) {
+      double seaW = BiomeClimate.oceanWeight(seed, x, z);
+      double ridgeProm = TerrainNoise.smooth(105.0, 215.0, h) * 0.10 * (1.0 - TerrainNoise.smooth(0.45, 0.85, seaW));
+      double effSeaW = Math.clamp(seaW - ridgeProm, 0.0, 1.0);
+      if (effSeaW <= 0.0005) {
+         if (seaW <= 0.0005
+            && x * x + z * z > BiomeClimate.SPAWN_CORE_RADIUS * BiomeClimate.SPAWN_CORE_RADIUS
+            && w[0] < 0.999
+            && riverValleyMask(seed, x, z) <= 0.001) {
+            return Math.max(66.5, h);
+         }
+         return h;
+      }
+
+      double vx = x + 150.0 * TerrainNoise.sample(seed + 6101L, x, z, 460.0);
+      double vz = z + 150.0 * TerrainNoise.sample(seed + 6103L, x, z, 460.0);
+      double seabed = 28.0 + 18.0 * (0.5 + 0.5 * TerrainNoise.sample(seed + 6172L, x, z, 320.0))
+         + 4.0 * TerrainNoise.sample(seed + 6173L, x, z, 85.0);
+
+      double sheerBiomeBias = w[0] * 0.25 + w[1] * 0.50 + w[2] * 0.15 + w[3] * 0.35;
+      double coastNoise = 0.5 + 0.5 * TerrainNoise.sample(seed + 6171L, vx, vz, 520.0);
+      double mountainCoast = TerrainNoise.smooth(98.0, 145.0, h);
+      double sheerCoast = Math.max(
+         mountainCoast * 0.88,
+         TerrainNoise.smooth(0.42, 0.70, 0.58 * coastNoise + 0.42 * sheerBiomeBias)
+      );
+
+      // Keep river estuaries open directly into bays without thin parallel spits or headland dams
+      double dryLandMask = TerrainNoise.smooth(59.0, 67.0, h);
+      double riverMouthChannel = Math.max(rv[2], 1.0 - TerrainNoise.smooth(rv[1] * 0.72, rv[1] * 1.45, rv[0]));
+      double mouthBayDrop = Math.max(TerrainNoise.smooth(0.03, 0.14, seaW) * (1.0 - dryLandMask), riverMouthChannel);
+
+      // Style A: Jagged mountain headlands & cliffs plunging into deep ocean fjords with serrated spur breakup (no flat roofs)
+      double coastalEase = 1.0 - 0.22 * TerrainNoise.smooth(0.0, 0.40, seaW) * TerrainNoise.smooth(190.0, 340.0, h);
+      double headlandTop = TerrainNoise.lerp(h, Math.max(84.0, 64.0 + (h - 64.0) * coastalEase), dryLandMask);
+      double coastSpur = (0.09 * TerrainNoise.sample(seed + 6181L, x, z, 155.0)
+         + 0.045 * TerrainNoise.sample(seed + 6182L, x, z, 62.0)) * TerrainNoise.smooth(92.0, 155.0, h);
+      double sheerDrop = TerrainNoise.smooth(0.08, 0.74, Math.clamp(effSeaW + coastSpur, 0.0, 1.0));
+      double sheerElev = TerrainNoise.lerp(headlandTop, seabed, sheerDrop);
+      double stackN = TerrainNoise.sample(seed + 6179L, x, z, 54.0);
+      double flatStack = Math.min(1.0, TerrainNoise.smooth(0.62, 0.74, stackN))
+         * TerrainNoise.smooth(0.44, 0.60, effSeaW)
+         * sheerCoast
+         * Math.clamp(w[1] + w[3], 0.0, 1.0)
+         * (1.0 - riverMouthChannel);
+
+      // Style B: Gentle coastal plain / beach slope on true lowlands (h < 108)
+      double lowlandMask = (1.0 - TerrainNoise.smooth(98.0, 132.0, h)) * dryLandMask;
+      double wallDrop = TerrainNoise.smooth(0.05, 0.24, effSeaW) * lowlandMask;
+      double outwashPlain = 68.5 + 2.0 * TerrainNoise.sample(seed + 6174L, x, z, 95.0);
+      double gentleElev = TerrainNoise.lerp(h, outwashPlain, wallDrop);
+      double beachDrop = TerrainNoise.smooth(0.34, 0.56, effSeaW);
+      gentleElev = TerrainNoise.lerp(gentleElev, seabed, beachDrop);
+
+      double oceanElev = TerrainNoise.lerp(gentleElev, sheerElev, sheerCoast);
+      oceanElev = TerrainNoise.lerp(oceanElev, Math.min(oceanElev, 52.0), mouthBayDrop);
+
+      // Scattered offshore rocky islands & sea skerries in open ocean (never blocking river mouths)
+      double sx = x + 30.0 * TerrainNoise.sample(seed + 6175L, x, z, 90.0);
+      double sz = z + 30.0 * TerrainNoise.sample(seed + 6176L, x, z, 90.0);
+      double skerryN = 0.65 * TerrainNoise.sample(seed + 6177L, sx, sz, 145.0)
+         + 0.35 * TerrainNoise.sample(seed + 6178L, sx, sz, 52.0);
+      double skerryMask = TerrainNoise.smooth(0.62, 0.84, skerryN)
+         * TerrainNoise.smooth(0.55, 0.74, seaW)
+         * (1.0 - riverMouthChannel);
+      return oceanElev + flatStack * 22.0 + skerryMask * 20.0;
+   }
+}

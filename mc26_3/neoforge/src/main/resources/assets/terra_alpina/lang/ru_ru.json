@@ -1,0 +1,14 @@
+{
+  "generator.terra_alpina.alpine": "Terra Alpina",
+  "generator.terra_alpina.alpine_fast": "Terra Alpina (быстрый)",
+  "generator.terra_alpina.alpine_high": "Terra Alpina (высокое качество)",
+  "biome.terra_alpina.sunken_dunes": "Подземная полость",
+  "biome.terra_alpina.moss_terraces": "Мшисто-корневые террасы",
+  "biome.terra_alpina.amethyst_faults": "Аметистовые разломы",
+  "biome.terra_alpina.underground_lakes": "Подземные озёра",
+  "biome.terra_alpina.magma_calderas": "Лавовые кальдеры",
+  "structure.terra_alpina.trial_chambers": "Карта альпийских испытаний",
+  "biome.terra_alpina.glowing_fungal_grottos": "Светящиеся грибные гроты",
+  "biome.terra_alpina.frost_vaults": "Инеевые своды",
+  "biome.terra_alpina.basalt_reaches": "Гексагональный базальт"
+}

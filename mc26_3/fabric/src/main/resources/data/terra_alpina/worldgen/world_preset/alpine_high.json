@@ -1,0 +1,78 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "terra_alpina:highlands",
+      "generator": {
+        "type": "terra_alpina:alpine",
+        "biome_source": {
+          "quality": "high",
+          "cache_regions": 192,
+          "plains": "minecraft:plains",
+          "forest": "minecraft:forest",
+          "taiga": "minecraft:taiga",
+          "meadow": "minecraft:meadow",
+          "grove": "minecraft:grove",
+          "rock": "minecraft:stony_peaks",
+          "summit": "minecraft:jagged_peaks",
+          "scottish_highlands": "terra_alpina:scottish_highlands",
+          "lake": "minecraft:river",
+          "lake_bands": {
+            "shelf": "terra_alpina:lake_shelf",
+            "shallows": "terra_alpina:lake_shallows",
+            "open": "terra_alpina:lake_open",
+            "deep": "terra_alpina:lake_deep",
+            "basin": "terra_alpina:lake_basin"
+          },
+          "generation": 17,
+          "regions": {
+            "surface": {
+              "birch": "minecraft:birch_forest",
+              "flowers": "minecraft:flower_forest",
+              "old_growth": "minecraft:old_growth_pine_taiga",
+              "windswept": "minecraft:windswept_forest",
+              "snowfield": "minecraft:snowy_slopes",
+              "variety": {
+                "mature_birch": "minecraft:old_growth_birch_forest",
+                "cherry": "minecraft:cherry_grove",
+                "scree": "minecraft:windswept_gravelly_hills"
+              }
+            },
+            "underground": {
+              "sunken_dunes": "terra_alpina:sunken_dunes",
+              "moss_terraces": "terra_alpina:moss_terraces",
+              "amethyst_faults": "terra_alpina:amethyst_faults",
+              "underground_lakes": "terra_alpina:underground_lakes",
+              "magma_calderas": "terra_alpina:magma_calderas",
+              "variety": {
+                "fungal": "terra_alpina:glowing_fungal_grottos",
+                "ice": "terra_alpina:frost_vaults",
+                "basalt": "terra_alpina:basalt_reaches"
+              }
+            }
+          }
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        },
+        "settings": "minecraft:end"
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        },
+        "settings": "minecraft:nether"
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.65,
+  "downfall": 0.1,
+  "effects": { "water_color": "#5a3c48" },
+  "attributes": {
+    "minecraft:visual/fog_color": "#2b2733",
+    "minecraft:visual/fog_start_distance": 14,
+    "minecraft:visual/fog_end_distance": 108,
+    "minecraft:visual/ambient_light_color": "#14121a",
+    "minecraft:visual/block_light_tint": "#f08090",
+    "minecraft:visual/ambient_particles": {"modifier": "append", "argument": [{"particle":{"type":"minecraft:white_ash"},"probability":0.095},{"particle":{"type":"minecraft:ash"},"probability":0.025}]},
+    "minecraft:audio/ambient_sounds": {"loop":"minecraft:ambient.basalt_deltas.loop","mood":{"sound":"minecraft:ambient.basalt_deltas.mood","tick_delay":6000,"block_search_extent":8,"offset":2.0},"additions":{"sound":"minecraft:ambient.basalt_deltas.additions","tick_chance":0.0111}},
+    "minecraft:audio/background_music": {"default":{"min_delay":10000,"max_delay":24000,"sound":"minecraft:music.nether.basalt_deltas"}},
+    "minecraft:gameplay/natural_mob_spawns": {"modifier":"overlay","argument":{"spawn_costs":{},"spawns_by_category":{"ambient":[{"type":"minecraft:bat","count":5,"weight":10}],"monster":[{"type":"minecraft:spider","count":3,"weight":85},{"type":"minecraft:zombie","count":4,"weight":85},{"type":"minecraft:skeleton","count":3,"weight":85},{"type":"minecraft:creeper","count":3,"weight":80},{"type":"minecraft:magma_cube","count":2,"weight":18}]}}}
+  },
+  "carvers": [],
+  "features": [[],[],[],[],[],[],[],[],[],[],[]]
+}
