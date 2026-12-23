@@ -15,28 +15,31 @@ final class CoastalTroughs {
     private final RegionCache<Reach[]> tiles=new RegionCache<>(192,this::tile);
     CoastalTroughs(long seed,GlacialRanges ranges){this.seed=seed;this.ranges=ranges;}
     static final class Reach {
-        final double[] x,z,r,bed;
+        final double[] x,z,r,bed,lhs,rhs;
+        final long salt;
         final double x0,x1,z0,z1;
-        Reach(double[] x,double[] z,double[] r,double[] bed) {
-            this.x=x;this.z=z;this.r=r;this.bed=bed;
+        Reach(double[] x,double[] z,double[] r,double[] bed,double[] lhs,double[] rhs,long salt) {
+            this.x=x;this.z=z;this.r=r;this.bed=bed;this.lhs=lhs;this.rhs=rhs;this.salt=salt;
             double a=1e20,b=-a,c=a,d=b;
-            for(int i=0;i<x.length;i++){a=Math.min(a,x[i]-r[i]);b=Math.max(b,x[i]+r[i]);c=Math.min(c,z[i]-r[i]);d=Math.max(d,z[i]+r[i]);}
+            for(int i=0;i<x.length;i++){a=Math.min(a,x[i]-r[i]*1.65);b=Math.max(b,x[i]+r[i]*1.65);c=Math.min(c,z[i]-r[i]*1.65);d=Math.max(d,z[i]+r[i]*1.65);}
             x0=a;x1=b;z0=c;z1=d;
         }
         // Rounded bed and shoulders. The tightest bed target (rather than
         // latest segment) wins where two smooth reach capsules overlap.
         double apply(double px,double pz,double h,boolean weight) {
             if(px<x0||px>x1||pz<z0||pz>z1)return weight?0:h;
-            double ans=weight?0:h;
+            double ans=weight?0:h;double texture=TerrainNoise.sample(salt+27,px,pz,145),broad=TerrainNoise.sample(salt+39,px,pz,395);
             for(int i=1;i<x.length;i++) {
                 double dx=x[i]-x[i-1],dz=z[i]-z[i-1];
                 double t=Math.clamp(((px-x[i-1])*dx+(pz-z[i-1])*dz)/(dx*dx+dz*dz),0,1);
                 double ex=px-x[i-1]-t*dx,ez=pz-z[i-1]-t*dz;
                 double w=Math.fma(t,r[i]-r[i-1],r[i-1]);
+                double[] side=(dx*ez-dz*ex)>0?lhs:rhs;
+                w*=Math.fma(t,side[i]-side[i-1],side[i-1])*(1+.11*texture+.10*broad);
                 if(ex*ex+ez*ez>=w*w)continue;
                 double u=Math.sqrt(ex*ex+ez*ez)/w,blend=1-TerrainNoise.smooth(.40,1.0,u);
                 if(i==x.length-1)blend*=1-TerrainNoise.smooth(0,1,t);
-                double floor=Math.fma(t,bed[i]-bed[i-1],bed[i-1])+16*u*u;
+                double floor=Math.fma(t,bed[i]-bed[i-1],bed[i-1])+22*u*u+4.0*broad+2.2*texture;
                 if(weight)ans=Math.max(ans,blend*(1-TerrainNoise.smooth(62,80,floor)));
                 else ans=Math.min(ans,Math.fma(blend,Math.min(h,floor)-h,h));
             }
@@ -103,10 +106,24 @@ final class CoastalTroughs {
             }
             ux=sx;uz=sz;bend=turn;x+=220*ux;z+=220*uz;
             int k=out+j;double q=(double)j/(n+1);
-            xx[k]=x;zz[k]=z;ww[k]=width*(1-.38*q)*(.95+.09*rnd(salt,40+j));bb[k]=42+17*q+39*TerrainNoise.smooth(.66,1,q);
+            xx[k]=x;zz[k]=z;ww[k]=width*(1-.62*TerrainNoise.smooth(.16,.88,q))*(.95+.09*rnd(salt,40+j));bb[k]=42+17*q+39*TerrainNoise.smooth(.66,1,q);
         }
         // Last two rising nodes taper to undrowned valley floor rather than a round blue cul-de-sac.
-        return new Reach[]{new Reach(xx,zz,ww,bb)};
+        double[] left=new double[count],right=new double[count];
+        for(int i=0;i<count;i++){
+            int a=Math.max(0,i-1),b=Math.min(count-1,i+1);double vx=xx[b]-xx[a],vz=zz[b]-zz[a],l=Math.hypot(vx,vz);
+            vx/=l;vz/=l;double arm=ww[i]*1.08;
+            for(int side:new int[]{-1,1}){
+                double px=xx[i]-side*arm*vz,pz=zz[i]+side*arm*vx;
+                // Low re-entrants expand independently on either shore. Resistant high
+                // spurs are left in the valley rather than hidden under a constant-width stencil.
+                double rank=.52*TerrainNoise.smooth(82,222,elev(field,px,pz))+
+                    .27*(.5+.5*TerrainNoise.sample(salt+191,px,pz,250))+
+                    .21*(.5+.5*TerrainNoise.sample(salt+193,px,pz,625));
+                (side>0?left:right)[i]=1.57-1.10*rank;
+            }
+        }
+        return new Reach[]{new Reach(xx,zz,ww,bb,left,right,salt)};
     }
     private Reach[] tile(int tx,int tz){
         int cx=Math.floorDiv(tx*TILE,CELL),cz=Math.floorDiv(tz*TILE,CELL);ArrayList<Reach> ls=null;
@@ -116,7 +133,11 @@ final class CoastalTroughs {
         return ls==null?NONE:ls.toArray(Reach[]::new);
     }
     Reach[] reaches(int cellX,int cellZ){return sites.get(cellX,cellZ);}
-    private Reach[] nearby(double x,double z){return tiles.get(Math.floorDiv((int)Math.floor(x),TILE),Math.floorDiv((int)Math.floor(z),TILE));}
+    private Reach[] nearby(double x,double z){
+        // Candidate anchors are >=4900 blocks from origin. The longest upstream
+        // reach is 2200 blocks plus <550 blocks of sidewall.
+        if(x*x+z*z<2000.0*2000.0)return NONE;
+        return tiles.get(Math.floorDiv((int)Math.floor(x),TILE),Math.floorDiv((int)Math.floor(z),TILE));}
     double bed(double x,double z,double original){double v=original;for(Reach r:nearby(x,z))v=Math.min(v,r.apply(x,z,original,false));return v;}
     double inlet(double x,double z){double v=0;for(Reach r:nearby(x,z))v=Math.max(v,r.apply(x,z,0,true));return v;}
 }

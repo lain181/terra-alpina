@@ -43,7 +43,7 @@ For the second private preview add `--preview-label natural.alpha.2`. Fabric the
 CoastalTroughs ranks coastal candidates on a 4,096-block owner grid, checks an offshore
 continental run, flanking glacial relief and regional lithology, then steers a finite
 trough between nearby shoulders. A site may be empty; its owner does not clip the
-geometry. Exposed shelf bedrock uses local structural fabric instead of a world diagonal.
+geometry. New shelf bedrock follows local structural fabric. Existing hard islands that already break the surface retain their roots; deeper remnants do not set the new strike.
 This is a finite procedural model, not terrain erosion, measured bathymetry, or complete
 world-ocean connectivity. Two adjacent cells may drain to the same basin. Earlier
 generation numbers retain their former coast.

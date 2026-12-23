@@ -551,6 +551,13 @@ public final class WorldHeightField implements HeightField.Area {
       if (shelf < 0.001) return oceanElev + flatStack * 22.0;
       double sx = x + 72.0 * TerrainNoise.sample(seed + 6175L, x, z, 330.0);
       double sz = z + 65.0 * TerrainNoise.sample(seed + 6176L, x, z, 275.0);
+      double along = 0.83 * sx + 0.56 * sz, across = -0.56 * sx + 0.83 * sz;
+      double belt = TerrainNoise.smooth(-0.06, 0.56,
+         TerrainNoise.sample(seed + 6191L, along * 0.55, across * 1.32, 580.0));
+      double crowns = 0.66 * TerrainNoise.sample(seed + 6177L, along * 0.62, across, 182.0)
+         + 0.34 * TerrainNoise.sample(seed + 6178L, along, across, 66.0);
+      double ridge = TerrainNoise.smooth(-0.32, 0.63, crowns);
+      double inherited=oceanElev+flatStack*22.0+shelf*belt*ridge*52.0*(1.0-riverMouthChannel);
       if (this.troughs!=null) {
          // Only marine shelf outcrops use resistant bands. The same seed-anchored
          // fabric steers the neighbouring glacial ridges. Layered rock is locally
@@ -558,18 +565,18 @@ public final class WorldHeightField implements HeightField.Area {
          StructuralFabric.Sample fabric=STRIKE.get();StructuralFabric.sample(seed,sx,sz,fabric);
          double exposure=Math.clamp(.12+.68*sheerCoast+.20*(w[0]+w[1])+.14*w[3],0,1);
          double pocket=TerrainNoise.sample(seed+6191L,sx,sz,615);
-         double belt=TerrainNoise.smooth(-.23,.46,.74*pocket+.26*fabric.rib);
+         double fabricBelt=TerrainNoise.smooth(-.23,.46,.74*pocket+.26*fabric.rib);
          double grain=.61*TerrainNoise.sample(seed+6177L,sx,sz,177)+.39*TerrainNoise.sample(seed+6178L,sx,sz,70);
          double crown=TerrainNoise.smooth(-.30,.54,(.36+.26*exposure)*fabric.rib+(.64-.26*exposure)*grain);
-         return oceanElev+flatStack*22.0+shelf*belt*crown*(47+10*exposure)*(1-riverMouthChannel);
+         double structured=oceanElev+flatStack*22.0+shelf*fabricBelt*crown*(47+10*exposure)*(1-riverMouthChannel);
+         // Old submerged bathymetry is not imposed as the new fabric. Keep the
+         // resistant roots of ALREADY emerging islands; a change in bedrock strike
+         // must not erase a whole established archipelago or dam a traced mouth.
+         double remnant=TerrainNoise.smooth(51.0,66.0,inherited);
+         double surviving=TerrainNoise.lerp(oceanElev+flatStack*22.0,inherited,remnant);
+         return Math.max(structured,surviving);
       }
-      double along = 0.83 * sx + 0.56 * sz, across = -0.56 * sx + 0.83 * sz;
-      double belt = TerrainNoise.smooth(-0.06, 0.56,
-         TerrainNoise.sample(seed + 6191L, along * 0.55, across * 1.32, 580.0));
-      double crowns = 0.66 * TerrainNoise.sample(seed + 6177L, along * 0.62, across, 182.0)
-         + 0.34 * TerrainNoise.sample(seed + 6178L, along, across, 66.0);
-      double ridge = TerrainNoise.smooth(-0.32, 0.63, crowns);
-      return oceanElev + flatStack * 22.0 + shelf * belt * ridge * 52.0 * (1.0 - riverMouthChannel);
+      return inherited;
    }
 
    /** Mid-channel sediment lens: in broad, low, late reaches only, keeping a wet limb either side. */
