@@ -27,6 +27,17 @@ public class InletProfileAudit {
       int x=q[0],z=q[1];double floor=h(t,x,z);if(t.regionAt(x,z).waterAt(x,z)>floor)wet++;
       System.out.printf("dry x=%d z=%d floor=%.2f lateralRise=%.2f/%.2f%n",x,z,floor,h(t,x-145,z-68)-floor,h(t,x+145,z+68)-floor);
     }
+    // Same physical coordinates through different 512-block cache regions in the changed inlet.
+    int seamN=0;double worst=0;
+    for(int x:new int[]{4096,4608,5120})for(int z=-1824;z<=-960;z+=24){
+      var l=t.regionAt(x-1,z);var r=t.regionAt(x,z);worst=Math.max(worst,Math.abs(l.heightAt(x,z)-r.heightAt(x,z)));
+      if(l.waterAt(x,z)!=r.waterAt(x,z))throw new AssertionError("Mismatched inlet water at east/west boundary");seamN++;
+    }
+    for(int z:new int[]{-1536,-1024})for(int x=3920;x<=5440;x+=32){
+      var l=t.regionAt(x,z-1);var r=t.regionAt(x,z);worst=Math.max(worst,Math.abs(l.heightAt(x,z)-r.heightAt(x,z)));
+      if(l.waterAt(x,z)!=r.waterAt(x,z))throw new AssertionError("Mismatched inlet water at north/south boundary");seamN++;
+    }
+    System.out.printf("inlet seam positions=%d maxDelta=%.7f%n",seamN,worst);if(worst>.02)throw new AssertionError("Inlet seam");
     if(gates&&wet!=0)throw new AssertionError("Tidal slot intruded into dry head valley");
   }
 }
