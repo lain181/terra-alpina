@@ -232,7 +232,7 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
          var20 = Math.max(var20, Math.max(var9[var21], var10[var21]));
       }
 
-      fillSections(var1, var14, Math.min(var20, var15), var9, var10, var13, var11, var12, scottishW, volcanicW, var4.seed(), var6, var7);
+      fillSections(var1, var14, Math.min(var20, var15), var9, var10, var13, var11, var12, scottishW, volcanicW, var4.seed(), var6, var7, var8, var4.terrain(), var4.climate());
       updateHeightmaps(var1, var9, var10, var13, var14, var15);
       if (this.caveMode != CaveMode.OFF && !SharedConstants.DEBUG_DISABLE_CARVERS) {
          TrialCover var22 = this.caveMode == CaveMode.ALPINA && this.biomes.windingKarst() ? TrialCover.plan(var1, var2, var4.seed(), var9, this.biomes.caveFormations()) : TrialCover.EMPTY;
@@ -296,7 +296,7 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
       double[] volcanicW,
       long seed,
       int minBlockX,
-      int minBlockZ
+      int minBlockZ, RegionMap region, TerrainGenerator terrain, dev.terraalpina.terrain.ClimateEngine climate
    ) {
       int var8 = var0.getSectionIndex(var1);
 
@@ -324,6 +324,9 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
                      var18 = ScottishSurface.ground(var5[var12], var3[var12] - var17, var17, var3[var12], seed, wx, wz, var6[var12], var1, var16, sw, vw);
                   } else {
                      var18 = SurfaceGenerator.ground(var5[var12], var3[var12] - var17, var17, var6[var12], var1, var16);
+                  }
+                  if (var17 == var3[var12]) {
+                     var18 = ColumnMicrodetails.top(terrain, region, climate, seed, wx, wz, var17, var4[var12], sw, vw, var18);
                   }
                   var10.setBlockState(var13, var17 & 15, var14, var18, false);
                }
@@ -457,6 +460,10 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
          }
       }
 
+      if (var7 >= var9 && var7 <= var10) {
+         int top = var7 - var9;
+         var11[top] = ColumnMicrodetails.top(var5.terrain(), var6, var5.climate(), var5.seed(), var1, var2, var7, var8, sw, vw, var11[top]);
+      }
       return new NoiseColumn(var9, var11);
    }
 

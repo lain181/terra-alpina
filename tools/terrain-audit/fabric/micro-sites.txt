@@ -10,3 +10,4 @@ pocket 2026 9725 448 81 1
 platform 2026 7240 -2244 65 1
 control-lake-two 2026 -9304 -9385 7 1
 talus-holdout 12345 6558 -6030 23 1
+rocky-coast-extra 77777 5695 2800 65 1
