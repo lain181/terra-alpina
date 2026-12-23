@@ -50,7 +50,7 @@ public final class LandscapeEcology {
          if (water == BiomeClimate.SEA_LEVEL && sea > 0.075 && CoastalHabitat.marine(terrain,x,z))
             return sea > 0.62 && water-h > 7.0 && shelfDepth(terrain,region,x,z)>22.0 ? Cover.DEEP_SEA : Cover.SEA;
          if (WorldHeightField.riverValleyMask(seed,x,z) > 0.56
-             && Math.abs(water - WorldHeightField.riverSurfaceRaw(seed,x,z)) <= 1.5) return Cover.RIVER;
+             && Math.abs(water - WorldHeightField.routedRiverSurface(seed,x,z)) <= 1.5) return Cover.RIVER;
          return Cover.LAKE;
       }
       double[] shape=SHAPE.get(), p=PROVINCES.get();
@@ -66,7 +66,7 @@ public final class LandscapeEcology {
       double thermal = BiomeClimate.temperature(seed,x,z);
       double humidity = 0.65 * BiomeClimate.moisture(seed,x,z) + 0.35*climate.moisture(x,z);
       double nearRiver = WorldHeightField.riverValleyMask(seed,x,z);
-      double waterHead = nearRiver>0.01 ? WorldHeightField.riverSurfaceRaw(seed,x,z) : 64.0;
+      double waterHead = nearRiver>0.01 ? WorldHeightField.routedRiverSurface(seed,x,z) : 64.0;
       double floodplain = nearRiver*(1.0-TerrainNoise.smooth(3.0,24.0,h-waterHead))
          *(1.0-TerrainNoise.smooth(0.12,0.46,grade));
       double lee = -wind*TerrainNoise.smooth(0.04,0.32,grade);

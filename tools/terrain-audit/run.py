@@ -36,6 +36,7 @@ def main():
         subprocess.run([*cmd, "dev.terraalpina.terrain.NaturalTerrainAudit", *out], check=True)
         if args.full:
             subprocess.run([*cmd, "dev.terraalpina.terrain.MorphologyAudit", *out], check=True)
+            subprocess.run([*cmd, "dev.terraalpina.terrain.RiverGradeRegression"], check=True)
             subprocess.run([*cmd, "dev.terraalpina.terrain.SeaAudit"], check=True)
 
 if __name__ == "__main__":
