@@ -7,6 +7,7 @@ package dev.terraalpina.terrain;
  */
 public final class WorldHeightField implements HeightField.Area {
    private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[6]);
+   private static final ThreadLocal<double[]> FLOOR=ThreadLocal.withInitial(()->new double[10]);
    private static final ThreadLocal<StructuralFabric.Sample> STRIKE=ThreadLocal.withInitial(StructuralFabric.Sample::new);
    private final long seed;
    private final GlacialRanges alpine;
@@ -52,7 +53,7 @@ public final class WorldHeightField implements HeightField.Area {
    }
 
    private double blendedElevation(long seed, double x, double z, double alpineH, double[] w) {
-      double[] rv = RIVER_SCRATCH.get();
+      double[] rv = this.troughs==null ? RIVER_SCRATCH.get() : FLOOR.get();
       RiverNetwork.forSeed(seed).sample(x, z, rv);
       BiomeClimate.provinceWeights(seed, x, z, w);
       double riverSurf = riverSurfaceRaw(seed, x, z);
@@ -80,7 +81,7 @@ public final class WorldHeightField implements HeightField.Area {
       float[] preFinish = elevations.clone();
       this.alpine.finishGrid(originX, originZ, spacing, width, elevations);
       RiverNetwork rn = RiverNetwork.forSeed(this.seed);
-      double[] rv = RIVER_SCRATCH.get();
+      double[] rv = this.troughs==null ? RIVER_SCRATCH.get() : FLOOR.get();
       double[] pw = new double[4];
       for (int gz = 0; gz < width; gz++) {
          int z = originZ + gz * spacing;
@@ -137,7 +138,9 @@ public final class WorldHeightField implements HeightField.Area {
             // with a different bank ceiling on top of the original valley cross-section.
             double wet = Math.max(rv[2], 1.0 - TerrainNoise.smooth(rv[1] * 0.38, rv[1] * 1.24, rv[0]));
             if (wet > 0.0) {
-               double softBed = riverSurf - TerrainNoise.lerp(2.4, 5.2, rv[4]);
+               double softDepth=TerrainNoise.lerp(2.4,5.2,rv[4]);
+               if(rv.length>=10)softDepth=Math.max(1.7,softDepth+FloodplainGeometry.depthShift(rv,rv[1]));
+               double softBed=riverSurf-softDepth;
                elevations[idx] = (float)TerrainNoise.lerp(elevations[idx], Math.min(elevations[idx], softBed), wet);
             }
             double bar = mouthBar(this.seed, x, z, seaW, riverSurf, rv);
@@ -459,12 +462,17 @@ public final class WorldHeightField implements HeightField.Area {
       double rise = TerrainNoise.smooth(toe, shoulder, d);
       double foot = riverSurface + 2.4 + 1.6 * TerrainNoise.sample(seed + 6712L, x, z, 180.0);
       double depth = TerrainNoise.lerp(3.2, 6.5, prog) + 3.0 * TerrainNoise.smooth(0.02, 0.35, seaW);
+      if(rv.length>=10 && rv[7]>0) {
+         depth=Math.max(1.85,depth+FloodplainGeometry.depthShift(rv,halfW));
+         halfW=FloodplainGeometry.width(halfW,rv);
+      }
       double thalweg = riverSurface - depth - 0.75 * TerrainNoise.sample(seed + 6711L, x, z, 100.0);
       double bed = TerrainNoise.lerp(thalweg, foot, TerrainNoise.smooth(halfW * 0.42, halfW * 1.52, d));
       double section = TerrainNoise.lerp(bed, h, rise);
       double bowl = TerrainNoise.lerp(h, Math.min(h, foot), tarnVal);
       bowl = TerrainNoise.lerp(bowl, Math.min(bowl, thalweg), tarnChan);
-      return Math.min(h, Math.min(section, bowl));
+      double old=Math.min(h,Math.min(section,bowl));
+      return rv.length>=10 ? FloodplainGeometry.sculpt(old,riverSurface,rv) : old;
    }
 
    /**

@@ -20,7 +20,7 @@ public final class RiverNetwork {
    private static final int SEARCH_CELLS = 6; // 6 * 2304 = 13824 > max reach + apron halo
    private static final int TILE_SIZE = 512;
 
-   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0], new Segment[0], new Segment[0]);
+   private static final River EMPTY_RIVER = new River(-1, 0, 0, 0.0, new Segment[0], new Segment[0], new Segment[0],null);
    private static final Segment[] NO_SEGMENTS = new Segment[0];
    private static final RiverLake[] NO_LAKES = new RiverLake[0];
 
@@ -565,6 +565,7 @@ public final class RiverNetwork {
       double[] halfW = new double[subCount];
       double[] prog = new double[subCount];
       double[] bankBias = new double[subCount], stage = new double[subCount];
+      double[] turns=new double[subCount],open=new double[subCount];
       final double seaLevel = BiomeClimate.SEA_LEVEL;
       final double sourceLevel = WorldHeightField.riverSurfaceRaw(seed,sxs[0],szs[0]);
       // Climate is a terrain prior, not a local river level. Two downhill path
@@ -596,10 +597,19 @@ public final class RiverNetwork {
          double pinch = TerrainNoise.smooth(2,34,Math.min(left,right));
          double broad = 1.0-TerrainNoise.smooth(8,34,Math.max(left,right));
          double inlandFactor = 1.0-TerrainNoise.smooth(0.06,0.42,seaW);
+         turns[i]=Math.clamp(2.7*turn,-1,1);
+         open[i]=(0.23+.77*(1-pinch))*(.65+.35*broad)*inlandFactor
+             *TerrainNoise.smooth(140,650,arc[i])*(1-TerrainNoise.smooth(.78,.97,prog[i]));
          halfW[i] = baseW*wMod*estuaryMult*(1.0+inlandFactor*(0.19*broad-0.20*pinch));
       }
 
       long riverId = (((long)cx & 0xffffffffL) << 32) | ((long)cz & 0xffffffffL);
+      FloodplainGeometry.Station[] form=new FloodplainGeometry.Station[subCount];
+      for(int i=0;i<subCount;i++) {
+         int a=Math.max(0,i-4),b=Math.min(subCount-1,i+4);
+         double slope=(stage[a]-stage[b])/Math.max(1,arc[b]-arc[a]);
+         form[i]=new FloodplainGeometry.Station(turns[i],open[i]*(1-TerrainNoise.smooth(.004,.023,slope)));
+      }
       Segment[] segs = new Segment[subCount - 1];
       for (int i = 0; i < subCount - 1; i++) {
          double maxHW = Math.max(halfW[i], halfW[i + 1]);
@@ -610,13 +620,30 @@ public final class RiverNetwork {
             sxs[i + 1], szs[i + 1],
             halfW[i], halfW[i + 1],
             prog[i], prog[i + 1], bankBias[i], bankBias[i + 1], stage[i], stage[i+1],
-            pad
+            pad,form[i],form[i+1]
          );
       }
 
       double tarnR = halfW[0] * 1.15;
       Segment[] mouthArm = distributary(riverId, sxs, szs, halfW, prog, arc, stage);
-      return new River(riverId, (int)Math.round(sxs[0]), (int)Math.round(szs[0]), tarnR, segs, mouthArm, tributary(riverId,sxs,szs,halfW,prog,stage));
+      Segment[] feeder=tributary(riverId,sxs,szs,halfW,prog,stage);
+      FloodplainGeometry.Fan fan=null;
+      if(feeder.length>=6) {
+         // The feeder's last 5 segments span ~185 m. Require higher ground upstream
+         // and a flatter recipient channel; presence of a tributary alone is insufficient.
+         Segment up=feeder[feeder.length-5],end=feeder[feeder.length-1];
+         double dx=end.x1-up.x0,dz=end.z1-up.z0,len=Math.hypot(dx,dz);
+         int join=0;while(join<sxs.length-1 && (sxs[join]!=end.x1 || szs[join]!=end.z1))join++;
+         int a=Math.max(0,join-3),b=Math.min(stage.length-1,join+3);
+         double trunkGrade=(stage[a]-stage[b])/Math.max(1,arc[b]-arc[a]);
+         double relief=coarseWorldHeight(up.x0,up.z0)-coarseWorldHeight(end.x1,end.z1);
+         double slopeBreak=relief/Math.max(1,len)-trunkGrade;
+         if(len>110 && slopeBreak>.012 && trunkGrade<.012) {
+            double load=2.8+5.0*TerrainNoise.smooth(.012,.065,slopeBreak);
+            fan=new FloodplainGeometry.Fan(up.x0,up.z0,dx/len,dz/len,len,load);
+         }
+      }
+      return new River(riverId,(int)Math.round(sxs[0]),(int)Math.round(szs[0]),tarnR,segs,mouthArm,feeder,fan);
    }
 
    /** One optional seaward fork across low depositional ground. Steep fjord mouths stay single.
@@ -797,6 +824,7 @@ public final class RiverNetwork {
 
       List<Segment> segList = new ArrayList<>(16);
       List<RiverLake> lakeList = new ArrayList<>(4);
+      List<FloodplainGeometry.Fan> fans=new ArrayList<>(1);
 
       for (int dz = -SEARCH_CELLS; dz <= SEARCH_CELLS; dz++) {
          for (int dx = -SEARCH_CELLS; dx <= SEARCH_CELLS; dx++) {
@@ -815,6 +843,8 @@ public final class RiverNetwork {
             for (Segment seg : r.feeder) {
                if (seg.maxX >= minX && seg.minX <= maxX && seg.maxZ >= minZ && seg.minZ <= maxZ) segList.add(seg);
             }
+            var fan=r.fan;
+            if(fan!=null && fan.x+fan.radius>=minX && fan.x-fan.radius<=maxX && fan.z+fan.radius>=minZ && fan.z-fan.radius<=maxZ)fans.add(fan);
             double tarnHalo = r.tarnR * 2.5 + 40.0;
             if (r.sourceX + tarnHalo >= minX && r.sourceX - tarnHalo <= maxX
                && r.sourceZ + tarnHalo >= minZ && r.sourceZ - tarnHalo <= maxZ) {
@@ -825,7 +855,7 @@ public final class RiverNetwork {
 
       return new TileRivers(
          segList.isEmpty() ? NO_SEGMENTS : segList.toArray(Segment[]::new),
-         lakeList.isEmpty() ? NO_LAKES : lakeList.toArray(RiverLake[]::new)
+         lakeList.isEmpty() ? NO_LAKES : lakeList.toArray(RiverLake[]::new),fans.toArray(FloodplainGeometry.Fan[]::new)
       );
    }
 
@@ -836,12 +866,20 @@ public final class RiverNetwork {
     * out[2] = source tarn water-bowl mask [0, 1]
     * out[3] = source tarn valley apron [0, 1]
     * out[4] = downstream progress [0, 1] (0 at spring, 1 at ocean)
+    * Optional [5]: routed water stage. Optional [6..9] together: signed bend, depositional
+    * mobility, signed cross-channel coordinate, potential alluvial fan thickness in blocks.
+    * Surface geometry consumes these; older hydrology/biome callers keep their six entries.
     */
    public void sample(double x, double z, double[] out) {
       int tx = Math.floorDiv((int)Math.floor(x), TILE_SIZE);
       int tz = Math.floorDiv((int)Math.floor(z), TILE_SIZE);
       TileRivers tile = this.tileCache.get(tx, tz);
 
+      boolean morph=out.length>=10;
+      if(morph) {
+         out[6]=0;out[7]=0;out[8]=0;out[9]=0;
+         for(var fan:tile.fans)out[9]=Math.max(out[9],fan.relief(x,z));
+      }
       double lakeChan = 0.0;
       double lakeVal = 0.0;
       for (RiverLake t : tile.lakes) {
@@ -879,6 +917,7 @@ public final class RiverNetwork {
       double bestHW = 16.0;
       double bestProg = 0.0, bestStage = Double.NaN;
       long bestRiverId = Long.MIN_VALUE;
+      Segment bestSeg=null;double bestT=0,bestSide=0;
 
       double secondDistRatio = Double.POSITIVE_INFINITY;
 
@@ -905,7 +944,7 @@ public final class RiverNetwork {
             bestHW = hw;
             bestProg = TerrainNoise.lerp(s.prog0, s.prog1, t);
             bestStage = TerrainNoise.lerp(s.stage0,s.stage1,t);
-            bestRiverId = s.riverId;
+            bestRiverId = s.riverId;bestSeg=s;bestT=t;bestSide=side;
          } else if (s.riverId != bestRiverId && norm < secondDistRatio) {
             secondDistRatio = norm;
          }
@@ -922,6 +961,11 @@ public final class RiverNetwork {
       out[3] = lakeVal;
       out[4] = bestProg;
       if(out.length>5) out[5]=bestStage;
+      if(morph && bestSeg!=null && bestSeg.form0!=null && lakeVal<.05) {
+         out[6]=TerrainNoise.lerp(bestSeg.form0.turn,bestSeg.form1.turn,bestT);
+         out[7]=TerrainNoise.lerp(bestSeg.form0.mobility,bestSeg.form1.mobility,bestT);
+         out[8]=bestSide;
+      }
    }
 
    /**
@@ -979,13 +1023,14 @@ public final class RiverNetwork {
    private record RiverLake(int x, int z, double r, double depth) {
    }
 
-   private record TileRivers(Segment[] segments, RiverLake[] lakes) {
+   private record TileRivers(Segment[] segments, RiverLake[] lakes,FloodplainGeometry.Fan[] fans) {
    }
 
    private static final class Segment {
       final long riverId;
       final double x0, z0, x1, z1;
       final double dx, dz, invLenSq;
+      final FloodplainGeometry.Station form0,form1;
       final double hw0, hw1;
       final double prog0, prog1, bias0, bias1, stage0, stage1;
       final double minX, minZ, maxX, maxZ;
@@ -998,6 +1043,11 @@ public final class RiverNetwork {
          double prog0, double prog1, double bias0, double bias1, double stage0, double stage1,
          double pad
       ) {
+         this(riverId,x0,z0,x1,z1,hw0,hw1,prog0,prog1,bias0,bias1,stage0,stage1,pad,null,null);
+      }
+      Segment(long riverId,double x0,double z0,double x1,double z1,double hw0,double hw1,double prog0,double prog1,
+              double bias0,double bias1,double stage0,double stage1,double pad,FloodplainGeometry.Station form0,FloodplainGeometry.Station form1) {
+         this.form0=form0;this.form1=form1;
          this.riverId = riverId;
          this.x0 = x0;
          this.z0 = z0;
@@ -1027,8 +1077,10 @@ public final class RiverNetwork {
       final double tarnR;
       final Segment[] segments;
       final Segment[] mouthArm, feeder;
+      final FloodplainGeometry.Fan fan;
 
-      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments, Segment[] mouthArm, Segment[] feeder) {
+      River(long id, int sourceX, int sourceZ, double tarnR, Segment[] segments, Segment[] mouthArm, Segment[] feeder,FloodplainGeometry.Fan fan) {
+         this.fan=fan;
          this.id = id;
          this.sourceX = sourceX;
          this.sourceZ = sourceZ;
