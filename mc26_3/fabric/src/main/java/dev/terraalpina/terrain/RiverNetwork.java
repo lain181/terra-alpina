@@ -40,7 +40,7 @@ public final class RiverNetwork {
 
    private RiverNetwork(long seed, GlacialRanges alpine) {
       this.seed = seed;
-      this.alpine = alpine != null ? alpine : new GlacialRanges(seed, GlacialValley.fromSeed(seed), 17);
+      this.alpine = alpine != null ? alpine.watershedBasis() : new GlacialRanges(seed, GlacialValley.fromSeed(seed), 17);
       this.coarseCache = new RegionCache<>(256, this::buildCoarseTile);
       this.riverCache = new RegionCache<>(512, this::traceCell);
       this.tileCache = new RegionCache<>(512, this::buildTileRivers);

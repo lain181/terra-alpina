@@ -27,7 +27,7 @@ public final class TerrainGenerator {
          this.hydrology = new ValleyLakes(var1, this.mountains, var3.quality(), var3.cacheRegions());
       } else {
          GlacialValley var7 = GlacialValley.fromSeed(var1);
-         GlacialRanges ranges = new GlacialRanges(var1, var7, var3.generation());
+         GlacialRanges ranges = AlpinaRidgeFabric.ranges(var1, var7, var3.generation());
          this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17);
          this.hydrology = new GlacialLakes(var1, this.mountains, var7, var3);
       }

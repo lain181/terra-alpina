@@ -22,6 +22,7 @@ final class GlacialRanges implements HeightField.Area {
    private final boolean layered;
    private final boolean rugged;
    private final boolean broadMassifs;
+   private final HeightField structuralMask;
    private final LakeShore homeShore;
    private final RegionCache<GlacialRanges.Ridge[]> cellCache;
    private final ConcurrentHashMap<Integer, RegionCache<float[]>> tileCaches = new ConcurrentHashMap<>();
@@ -31,6 +32,11 @@ final class GlacialRanges implements HeightField.Area {
    }
 
    GlacialRanges(long var1, GlacialValley var3, int var4) {
+      this(var1,var3,var4,null);
+   }
+
+   GlacialRanges(long var1, GlacialValley var3, int var4, HeightField structuralMask) {
+      this.structuralMask=structuralMask;
       this.seed = var1;
       this.valley = var3;
       this.layered = var4 >= 4;
@@ -53,6 +59,13 @@ final class GlacialRanges implements HeightField.Area {
       );
       this.headwaters = var5.toArray(GlacialRanges.Ridge[]::new);
       this.cellCache = new RegionCache<>(128, this::buildCell);
+   }
+
+   /** The base glacial trough is a catchment-scale constraint. Make its original relief
+    * available to coarse drainage (not the finished block surface) to preserve connected
+    * watersheds as local ridges are resolved. Construct once per network, never per column. */
+   GlacialRanges watershedBasis() {
+      return structuralMask==null?this:new GlacialRanges(seed,valley,17);
    }
 
    boolean usesAlpineErosion() {
@@ -79,7 +92,20 @@ final class GlacialRanges implements HeightField.Area {
          double var16 = this.broadMassifs ? 1.36 : 1.24;
          double var18 = TerrainNoise.lerp(var14, var16, TerrainNoise.smooth(-0.72, 0.75, TerrainNoise.sample(this.seed + 813L, var5, var7, 3530.0)));
          ArrayList<GlacialRanges.Ridge> var20 = new ArrayList<>(22);
-         addRange(var20, var5, var7, new GlacialValley(StrictMath.cos(var22), StrictMath.sin(var22)), var3, var18, this.rugged, this.broadMassifs, this.seed);
+         // Keep each ridge graph under one deterministic originating cell. Neighboring
+         // regions evaluate the same continuous line; no independent tile-local ridge ends.
+         double amount=structuralMask==null?0:structuralMask.elevation((int)Math.round(var5),(int)Math.round(var7));
+         if(amount>0) {
+            StructuralFabric.Sample fabric=new StructuralFabric.Sample();
+            StructuralFabric.sample(seed,var5,var7,fabric);
+            double rawX=StrictMath.cos(var22),rawZ=StrictMath.sin(var22);
+            // An axis has no arrow: consistently choose the nearer sign, not an angle through pi.
+            double sign=rawX*fabric.axisX+rawZ*fabric.axisZ<0?-1:1;
+            double blend=amount*TerrainNoise.smooth(.08,.51,fabric.coherence)*.98;
+            double x=TerrainNoise.lerp(rawX,sign*fabric.axisX,blend),z=TerrainNoise.lerp(rawZ,sign*fabric.axisZ,blend);
+            var22=StrictMath.atan2(z,x);
+         }
+         addRange(var20, var5, var7, new GlacialValley(StrictMath.cos(var22), StrictMath.sin(var22)), var3, var18, this.rugged, this.broadMassifs, this.seed,amount);
          return var20.toArray(GlacialRanges.Ridge[]::new);
       } else {
          return EMPTY_RIDGES;
@@ -831,14 +857,35 @@ final class GlacialRanges implements HeightField.Area {
    private static void addRange(
       List<GlacialRanges.Ridge> var0, double var1, double var3, GlacialValley var5, long var6, double var8, boolean var10, boolean var11, long var12
    ) {
+      addRange(var0,var1,var3,var5,var6,var8,var10,var11,var12,0);
+   }
+
+   private static void addRange(
+      List<GlacialRanges.Ridge> var0,double var1,double var3,GlacialValley var5,long var6,double var8,boolean var10,boolean var11,long var12,double fabric
+   ) {
       GlacialRanges.Node var14 = null;
+      // Preserve source-cell ownership and count of expensive segments. A few lesser ranges
+      // terminate sooner, otherwise long neighboring massifs would erase every intermediate valley.
+      double primary=TerrainNoise.smooth(.14,.43,TerrainNoise.unit(TerrainNoise.hash(var6,73,4)));
+      double stride=328+fabric*(90+primary*292);
+      double bend=TerrainNoise.lerp(94,235,TerrainNoise.unit(TerrainNoise.hash(var6,72,8)));
       int var15 = 2 + (int)(TerrainNoise.hash(var6, 15L, 9L) & 1L);
 
       for (int var16 = 0; var16 < 6; var16++) {
          long var17 = TerrainNoise.hash(var6, var16, 17L);
          double var19 = (var16 - 2.5) * 328.0 + TerrainNoise.lerp(-65.0, 65.0, TerrainNoise.unit(var17));
          double var21 = TerrainNoise.lerp(-173.0, 173.0, TerrainNoise.unit(TerrainNoise.hash(var17, 9L, 1L)));
+         if(fabric>0) {
+            var19+=(var16-2.5)*(stride-328);
+            double swoop=bend*TerrainNoise.sample1D(var6+211,var19,1040);
+            var21=TerrainNoise.lerp(var21,swoop+.22*var21,fabric);
+         }
          double var23 = var8 * TerrainNoise.lerp(244.0, 533.0, TerrainNoise.unit(TerrainNoise.hash(var17, 3L, 0L)));
+         if(fabric>0) {
+            double along=TerrainNoise.sample1D(var6+872,var19,840);
+            double regional=var8*(375+103*along)*(.64+.36*primary);
+            var23=TerrainNoise.lerp(var23,regional,.75*fabric);
+         }
          if (var11 && var16 == var15) {
             var23 = Math.max(var23, var8 * TerrainNoise.lerp(530.0, 620.0, TerrainNoise.unit(TerrainNoise.hash(var17, 6L, 10L))));
          } else if (var10 && var16 == var15) {
@@ -851,13 +898,17 @@ final class GlacialRanges implements HeightField.Area {
 
          GlacialRanges.Node var25 = new GlacialRanges.Node(var1 + var5.x(var19, var21), var3 + var5.z(var19, var21), var23);
          if (var14 != null) {
-            var0.add(new GlacialRanges.Ridge(var14, var25, var17, 1.0, var12, var11));
+            // Preserve valleys between elongated ridges rather than widening a blanket of uplift.
+            var0.add(new GlacialRanges.Ridge(var14, var25, var17, 1-.17*fabric, var12, var11));
          }
 
          if (var16 >= 1 && var16 <= 4) {
             int var26 = var16 % 2 == 0 ? 1 : -1;
             double var27 = var21 + var26 * TerrainNoise.lerp(320.0, 650.0, TerrainNoise.unit(TerrainNoise.hash(var17, 7L, 9L)));
             double var29 = var19 + TerrainNoise.lerp(-260.0, 225.0, TerrainNoise.unit(TerrainNoise.hash(var17, 1L, 6L)));
+            // Spurs descend obliquely as a family, with unequal extent; keep the saddle/foot.
+            var29+=fabric*TerrainNoise.lerp(120,310,TerrainNoise.unit(TerrainNoise.hash(var17,21,6)))
+                       *(TerrainNoise.unit(TerrainNoise.hash(var6,33,1))>.5?1:-1);
             double var31 = var11 ? TerrainNoise.lerp(0.58, 0.8, TerrainNoise.unit(TerrainNoise.hash(var17, 7L, 11L))) : 0.59;
             GlacialRanges.Node var33 = new GlacialRanges.Node(var1 + var5.x(var29, var27), var3 + var5.z(var29, var27), var23 * var31);
             var0.add(new GlacialRanges.Ridge(var25, var33, TerrainNoise.hash(var17, 6L, 7L), var11 ? 0.9 : 0.79, var12, var11));
