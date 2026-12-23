@@ -254,8 +254,25 @@ final class ScottishSurface {
                }
             }
          }
-         if (slope > 0.62) {
-            if (slope < 0.80 && curvature < -0.04 && rockTop < 195 && hMicro < 0.46) {
+         boolean exposedVolcanicCrag = slope > 0.62;
+         FoothillSurface.Cover volcanicEdge = FoothillSurface.Cover.UNCHANGED;
+         if (region.gradedShores() && basin <= 0.06) {
+            volcanicEdge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, 0.62, curvature, aspect, n1);
+            if (volcanicEdge == FoothillSurface.Cover.CRAG) {
+               exposedVolcanicCrag = true;
+            } else if (volcanicEdge != FoothillSurface.Cover.UNCHANGED) {
+               // Moss and thin soil recolonise cooler volcanic talus, not the mineral basins.
+               return switch (volcanicEdge) {
+                  case TURF -> volcanicAshBlock(seed, x, rockTop, z, hMicro);
+                  case MOSS -> MOSS;
+                  case THIN_SOIL -> COARSE_DIRT;
+                  case TALUS -> hMicro < 0.58 ? COBBLED_DEEPSLATE : TUFF;
+                  default -> throw new AssertionError(volcanicEdge);
+               };
+            }
+         }
+         if (exposedVolcanicCrag) {
+            if (volcanicEdge == FoothillSurface.Cover.UNCHANGED && slope < 0.80 && curvature < -0.04 && rockTop < 195 && hMicro < 0.46) {
                return (curvature < -0.10 && hMicro < 0.28) ? MOSS : GRASS;
             }
             double strata = Math.sin((rockTop + 18.0 * TerrainNoise.sample(seed + 7068L, x, z, 64.0) + 6.0 * TerrainNoise.sample(seed + 7070L, x, z, 19.0)) * 0.26);
@@ -287,6 +304,19 @@ final class ScottishSurface {
       double cliffSlopeThresh = TerrainNoise.lerp(0.68, 0.54, TerrainNoise.smooth(110.0, 210.0, rockTop))
          + 0.08 * TerrainNoise.sample(seed + 7019L, x, z, 15.0)
          + 0.06 * (hMicro - 0.5);
+      if (region.gradedShores()) {
+         FoothillSurface.Cover edge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, cliffSlopeThresh, curvature, aspect, n1);
+         if (edge != FoothillSurface.Cover.UNCHANGED) {
+            return switch (edge) {
+               case TURF -> GRASS;
+               case MOSS -> MOSS;
+               case THIN_SOIL -> COARSE_DIRT;
+               case TALUS -> hMicro < 0.68 ? COBBLESTONE : GRAVEL;
+               case CRAG -> weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
+               default -> throw new AssertionError(edge);
+            };
+         }
+      }
       if (slope > cliffSlopeThresh) {
          // Mossy turf clinging to wet gorge walls & sheltered crag ledges
          if (slope < cliffSlopeThresh + 0.28 && curvature < -0.06 && rockTop < 185 && hMicro < 0.45) {
@@ -304,7 +334,7 @@ final class ScottishSurface {
          return MOSS;
       }
 
-      if (sw >= 0.72 && rockTop >= 140 && slope > 0.24) {
+      if (!region.gradedShores() && sw >= 0.72 && rockTop >= 140 && slope > 0.24) {
          double slabNoise = 0.60 * TerrainNoise.sample(seed + 7035L, x, z, 28.0)
             + 0.40 * TerrainNoise.sample(seed + 7036L, x, z, 10.0);
          double slabProb = TerrainNoise.smooth(0.24, 0.78, slabNoise) * TerrainNoise.smooth(0.26, 0.60, slope) * 0.24;
