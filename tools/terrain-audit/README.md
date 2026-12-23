@@ -99,3 +99,10 @@ pool at (6277, -6509) to the shallower reach at (6490, -6520). On a Scottish
 slope near (-2688, 7296), seed 77777, inspect the rock/soil/grass transition itself,
 not the elevation color of an atlas. High crags, snow, shores and sulfur basins
 are deliberately outside the foothill mixing rule. No new biome ID is required.
+
+
+TroughWaterCheck compares physical sea-connected distance with the planned centerline
+below Y64 (interpolated at the first dry threshold). It requires at least 1,100 blocks
+of open water and 90% of the planned tidal reach in at least 80% of these six fixed
+transects. Dry upper extensions are not tidal targets. The dry-head sections have
+their own InletProfileAudit assertion.
