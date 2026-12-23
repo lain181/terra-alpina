@@ -28,7 +28,8 @@ public final class CoastRegression {
     var src=BiomeLayoutSurvey.make(json,true);var a=world(77777);var b=world(2026);
     check(src,a,4562,482,"dry-inland");check(src,a,7314,-3406,"dry-inland");
     check(src,a,5090,1986,"lake");check(src,b,-9302,-9382,"lake");
-    check(src,a,9074,-4494,"shore");check(src,a,9970,-3262,"sea");
+    // The river pass drowned the former edge at 9074,-4494. The functioning dry shore moved 36 blocks.
+    check(src,a,9074,-4494,"sea");check(src,a,9106,-4510,"shore");check(src,a,9970,-3262,"sea");
     // Interleaving worlds and resolving the same lake after an offshore call must not change its category.
     check(src,b,-9302,-9382,"lake");check(src,a,5090,1986,"lake");
   }
