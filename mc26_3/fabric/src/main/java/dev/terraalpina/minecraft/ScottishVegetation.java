@@ -176,7 +176,18 @@ final class ScottishVegetation {
                   treeProb = 0.0;
                }
             }
-            if (treeProb <= 0.0005 || TerrainNoise.unit(TerrainNoise.hash(h, 1L, 0L)) >= treeProb) {
+            double regularRoll = TerrainNoise.unit(TerrainNoise.hash(h, 1L, 0L));
+            boolean regularTree = treeProb > 0.0005 && regularRoll < treeProb;
+            boolean shelfTree = false;
+            if (!regularTree && region.gradedShores() && y > 105 && sw >= 0.60 && seaW <= 0.12 && slope <= 0.48) {
+               double shelfRoll = TerrainNoise.unit(TerrainNoise.hash(h, 37L, 0L));
+               if (shelfRoll < 0.25) {
+                  double localSnow = snowLine - Math.clamp(-region.curvatureAt(x, z) * 28.0 - region.detailAt(x, z) * 6.0, -44.0, 82.0)
+                     + region.aspectAt(x, z) * 22.0 + 7.0 * TerrainNoise.sample(seed + 617L, x, z, 37.0);
+                  shelfTree = shelfRoll < MountainShelf.treeChance(region, climate, seed, x, z, y - 1, slope, localSnow);
+               }
+            }
+            if (!regularTree && !shelfTree) {
                continue;
             }
 
@@ -185,13 +196,15 @@ final class ScottishVegetation {
                continue;
             }
             BlockState soil = level.getBlockState(mpos.set(x, y - 1, z));
-            if (!isHighlandSoil(soil)) {
+            if (!isHighlandSoil(soil) || (shelfTree && !shelfRooted(level, mpos, x, y, z))) {
                continue;
             }
 
             double pick = TerrainNoise.unit(TerrainNoise.hash(h, 2L, 0L));
             ResourceKey<Feature> treeKey;
-            if (skerryPine) {
+            if (shelfTree) {
+               treeKey = pick < 0.65 ? YOUNG_SPRUCE : RIDGE_PINE;
+            } else if (skerryPine) {
                treeKey = pick < 0.55 ? WINDSWEPT_CONIFER : RIDGE_PINE;
             } else if (transProb > deepProb) {
                // Boreal rocky transition forest: dark spruces & rugged pines
@@ -231,6 +244,28 @@ final class ScottishVegetation {
             f.place(level, gen, RandomSource.create(h), base);
          }
       }
+   }
+
+   private static boolean shelfRooted(WorldGenLevel level, MutableBlockPos probe, int x, int y, int z) {
+      // Root depth must exist in the actual, possibly already carved chunk.
+      if (!rootSoil(level.getBlockState(probe.set(x, y - 2, z))) || !rootSoil(level.getBlockState(probe.set(x, y - 3, z)))) {
+         return false;
+      }
+      for (int dy = 0; dy < 6; dy++) {
+         BlockState space = level.getBlockState(probe.set(x, y + dy, z));
+         if (!space.getFluidState().isEmpty() || (!space.isAir() && !space.canBeReplaced())) return false;
+      }
+      // Keep the sheltered lee from being inside the upslope rock wall.
+      for (Direction side : Direction.Plane.HORIZONTAL) {
+         BlockState space = level.getBlockState(probe.set(x + 2 * side.getStepX(), y + 4, z + 2 * side.getStepZ()));
+         if (!space.getFluidState().isEmpty() || (!space.isAir() && !space.canBeReplaced())) return false;
+      }
+      return true;
+   }
+
+   private static boolean rootSoil(BlockState state) {
+      return state.is(Blocks.DIRT) || state.is(Blocks.ROOTED_DIRT) || state.is(Blocks.COARSE_DIRT)
+         || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.PODZOL);
    }
 
    private static void plantHighlandShrubsAndBoulders(

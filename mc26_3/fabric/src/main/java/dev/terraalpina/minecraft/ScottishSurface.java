@@ -257,7 +257,7 @@ final class ScottishSurface {
          boolean exposedVolcanicCrag = slope > 0.62;
          FoothillSurface.Cover volcanicEdge = FoothillSurface.Cover.UNCHANGED;
          if (region.gradedShores() && basin <= 0.06) {
-            volcanicEdge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, 0.62, curvature, aspect, n1);
+            volcanicEdge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, 0.62, curvature, aspect, n1, false);
             if (volcanicEdge == FoothillSurface.Cover.CRAG) {
                exposedVolcanicCrag = true;
             } else if (volcanicEdge != FoothillSurface.Cover.UNCHANGED) {
@@ -305,7 +305,11 @@ final class ScottishSurface {
          + 0.08 * TerrainNoise.sample(seed + 7019L, x, z, 15.0)
          + 0.06 * (hMicro - 0.5);
       if (region.gradedShores()) {
-         FoothillSurface.Cover edge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, cliffSlopeThresh, curvature, aspect, n1);
+         double shelfSoil = MountainShelf.soilChance(region, climate, x, z, rockTop, slope, localSnow);
+         if (shelfSoil > 0.07 && 0.54 + 0.38 * n1 + 0.08 * (hMicro - 0.5) < shelfSoil) {
+            return curvature < -0.07 && hMicro < 0.48 ? MOSS : GRASS;
+         }
+         FoothillSurface.Cover edge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, cliffSlopeThresh, curvature, aspect, n1, true);
          if (edge != FoothillSurface.Cover.UNCHANGED) {
             return switch (edge) {
                case TURF -> GRASS;

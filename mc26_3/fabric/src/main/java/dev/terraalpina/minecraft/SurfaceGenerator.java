@@ -133,7 +133,12 @@ final class SurfaceGenerator {
                + var41 * 0.07;
             boolean exposedAlpineCrag = var10 > var43 || var6 > var22 + 22.0;
             if (var0.gradedShores()) {
-               FoothillSurface.Cover edge = FoothillSurface.cover(var2, var4, var5, var6, var22, var10, var43, var39, var41, var8);
+               double shelfSoil = MountainShelf.soilChance(var0, var1, var4, var5, var6, var10, var22);
+               if (shelfSoil > 0.07 && 0.54 + 0.38 * var8
+                     + 0.08 * (TerrainNoise.unit(TerrainNoise.hash(var2 + 7118L, var4, var5)) - 0.5) < shelfSoil) {
+                  return var39 < -0.10 ? MOSS_BLOCK : GRASS;
+               }
+               FoothillSurface.Cover edge = FoothillSurface.cover(var2, var4, var5, var6, var22, var10, var43, var39, var41, var8, true);
                if (edge == FoothillSurface.Cover.CRAG) {
                   exposedAlpineCrag = true;
                } else if (edge != FoothillSurface.Cover.UNCHANGED) {
