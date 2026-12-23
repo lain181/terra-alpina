@@ -68,6 +68,14 @@ def main():
             descriptor=t/"fabric.mod.json"
             descriptor.write_text(json.dumps(mark,ensure_ascii=False,indent=2)+chr(10),encoding="utf-8")
             resources["fabric.mod.json"]=descriptor
+        # Recovered shared sources use a Java-17 compatibility shim absent from
+        # the historical Java-25 JAR. Include this specific project-owned class
+        # only when changed source actually references it; keep javac sourcepath closed.
+        shim="dev/terraalpina/terrain/MathCompat"
+        if shim+".class" not in entries and any("MathCompat." in p.read_text("utf-8-sig") for p in sources.values()):
+            src=ROOT/SHARED/(shim+".java")
+            require(src.is_file() and not src.is_symlink(),"Missing MathCompat source dependency.")
+            sources[shim]=src
         if sources:
             raw=["--release","25","-proc:none","-encoding","UTF-8","-cp",os.pathsep.join(p.as_posix() for p in [base,*deps]),"-sourcepath",empty.as_posix(),"-d",classes.as_posix(),*[p.as_posix() for p in sources.values()]]
             argfile=t/"compile.args";argfile.write_text("\n".join('"'+s.replace('"','\\"')+'"' for s in raw),encoding="utf-8")
