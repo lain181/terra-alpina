@@ -1,0 +1,12 @@
+talus 77777 -3130 7638 65 1
+control-alpha5-shelf 77777 -2693 7665 15 1
+control-tree-foot 77777 -2670 7940 5 1
+control-lake 77777 5085 1983 9 1
+control-deep-water 77777 5257 -1607 13 1
+river 77777 6847 -5728 101 1
+control-river-outer 77777 6878 -5641 1 1
+river-holdout 77777 7070 -4592 31 1
+pocket 2026 9725 448 81 1
+platform 2026 7240 -2244 65 1
+control-lake-two 2026 -9304 -9385 7 1
+talus-holdout 12345 6558 -6030 23 1

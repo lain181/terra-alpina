@@ -33,7 +33,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="terra-alpina-audit-") as tmp:
         # FoothillSurfaceAudit exercises real Minecraft blocks and requires the original
         # Fabric/game classpath; keep this runner a JDK-only, offline entry point.
-        harness = [f for f in here.glob("*.java") if f.name not in {"FoothillSurfaceAudit.java", "MountainShelfAudit.java"}]
+        harness = [f for f in here.glob("*.java") if f.read_text(encoding="utf-8-sig").lstrip().startswith("package dev.terraalpina.terrain;")]
         if not (overlay/"dev/terraalpina/terrain/CoastalTroughs.java").is_file():
             harness=[f for f in harness if f.name not in {"TroughSurvey.java","RidgeStructureAudit.java","LakeSillCheck.java","ShelteredWaterRegression.java"}]
             if args.coast_pilot:parser.error("--coast-pilot requires the alpha3 coastal sources")
