@@ -12,6 +12,7 @@ def main():
     parser.add_argument("--full", action="store_true", help="also sample marine connectivity, real columns, islands and rivers")
     parser.add_argument("--no-gates", action="store_true", help="report metrics when comparing an older baseline")
     parser.add_argument("--source-root", type=Path, help="different project's source snapshot to test with this harness")
+    parser.add_argument("--cold-bench",action="store_true",help="also time a deterministic 9-region fixture and print a height/water fingerprint")
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
     root = args.source_root.resolve() if args.source_root else here.parents[1]
@@ -34,6 +35,8 @@ def main():
                "-Dterrain.gates=" + str(not args.no_gates).lower(), "-cp", tmp]
         out = [str(args.out.resolve())] if args.out else []
         subprocess.run([*cmd, "dev.terraalpina.terrain.NaturalTerrainAudit", *out], check=True)
+        if args.cold_bench:
+            subprocess.run([*cmd, "dev.terraalpina.terrain.ColdRegionBench"], check=True)
         if args.full:
             subprocess.run([*cmd, "dev.terraalpina.terrain.MorphologyAudit", *out], check=True)
             subprocess.run([*cmd, "dev.terraalpina.terrain.RiverGradeRegression"], check=True)
