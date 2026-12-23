@@ -6,6 +6,7 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.terraalpina.terrain.ClimateEngine;
+import dev.terraalpina.terrain.LandscapeEcology;
 import dev.terraalpina.terrain.KarstCaves;
 import dev.terraalpina.terrain.KarstFormations;
 import dev.terraalpina.terrain.RegionMap;
@@ -55,7 +56,8 @@ public final class AlpinaBiomeSource extends BiomeSource {
             Biome.CODEC.fieldOf("lake").forGetter(var0x -> var0x.lake),
             AlpinaBiomeSource.LakeBands.CODEC.optionalFieldOf("lake_bands").forGetter(var0x -> var0x.lakeBands),
             AlpinaRegions.CODEC.optionalFieldOf("regions").forGetter(var0x -> var0x.regions),
-            Biome.CODEC.optionalFieldOf("scottish_highlands").forGetter(var0x -> var0x.scottishHighlands)
+            Biome.CODEC.optionalFieldOf("scottish_highlands").forGetter(var0x -> var0x.scottishHighlands),
+            LandscapePalette.CODEC.optionalFieldOf("landscape_biomes").forGetter(v -> v.landscape)
          )
          .apply(var0, AlpinaBiomeSource::new)
    );
@@ -71,6 +73,7 @@ public final class AlpinaBiomeSource extends BiomeSource {
    private final Optional<AlpinaBiomeSource.LakeBands> lakeBands;
    private final Optional<AlpinaRegions> regions;
    private final Optional<Holder<Biome>> scottishHighlands;
+   private final Optional<LandscapePalette> landscape;
    private final BiomeSource surfaceSearch = new AlpinaBiomeSource.SurfaceSearch();
    private volatile AlpinaBiomeSource.WorldTerrain world;
 
@@ -88,7 +91,8 @@ public final class AlpinaBiomeSource extends BiomeSource {
       Holder<Biome> var11,
       Optional<AlpinaBiomeSource.LakeBands> var12,
       Optional<AlpinaRegions> var13,
-      Optional<Holder<Biome>> var14
+      Optional<Holder<Biome>> var14,
+      Optional<LandscapePalette> landscape
    ) {
       this.config = new WorldgenConfig(var1, var2, var3);
       this.plains = var4;
@@ -102,6 +106,7 @@ public final class AlpinaBiomeSource extends BiomeSource {
       this.lakeBands = var12;
       this.regions = var13;
       this.scottishHighlands = var14;
+      this.landscape = landscape;
    }
 
    synchronized void bind(long var1) {
@@ -176,7 +181,8 @@ public final class AlpinaBiomeSource extends BiomeSource {
       Stream<Holder<Biome>> var1 = Stream.of(this.plains, this.forest, this.taiga, this.meadow, this.grove, this.rock, this.summit);
       Stream<Holder<Biome>> var2 = Stream.concat(var1, this.usesLakeBands() ? this.lakeBands.orElseThrow().biomes() : Stream.of(this.lake));
       Stream<Holder<Biome>> var3 = this.regionalBiomes() ? Stream.concat(var2, this.regions.orElseThrow().surface().biomes()) : var2;
-      return this.scottishHighlands.isPresent() ? Stream.concat(var3, Stream.of(this.scottishHighlands.get())) : var3;
+      Stream<Holder<Biome>> previous = this.scottishHighlands.isPresent() ? Stream.concat(var3, Stream.of(this.scottishHighlands.get())) : var3;
+      return this.landscape.map(p -> Stream.concat(previous, p.biomes())).orElse(previous);
    }
 
    public Pair<BlockPos, Holder<Biome>> findBiomeHorizontal(
@@ -272,6 +278,27 @@ public final class AlpinaBiomeSource extends BiomeSource {
       double var5 = var2.heightAt(var3, var4);
       int var7 = (int)Math.floor(var5);
       int var8 = var2.waterAt(var3, var4);
+      if (this.landscape.isPresent()) {
+         LandscapePalette palette = this.landscape.get();
+         LandscapeEcology.Cover cover = LandscapeEcology.cover(var1.seed(), var1.climate(), var2, var3, var4, var5, var8);
+         Holder<Biome> ecological = switch (cover) {
+            case SEA -> palette.sea();
+            case DEEP_SEA -> palette.deepSea();
+            case SHORE -> palette.rockyShore();
+            case VOLCANIC -> palette.volcanic();
+            case RIVER -> palette.river();
+            case FOREST -> this.forest;
+            case TAIGA -> this.taiga;
+            case GROVE -> this.grove;
+            case MEADOW -> this.meadow;
+            case ROCK -> this.rock;
+            case SNOW -> this.regions.map(r -> r.surface().snowfield()).orElse(this.summit);
+            case SUMMIT -> this.summit;
+            case HEATH -> this.scottishHighlands.orElse(this.meadow);
+            case LAKE, LEGACY -> null;
+         };
+         if (ecological != null) return ecological;
+      }
       if (var8 > var7) {
          return this.usesLakeBands() ? this.lakeBands.orElseThrow().byDepth(lakeDepth(var2, var3, var4, var8, var5)) : this.lake;
       } else {
@@ -594,6 +621,17 @@ public final class AlpinaBiomeSource extends BiomeSource {
          );
          return Math.min(var6, 4.0 + Math.max(0.0, var3 - var8));
       }
+   }
+
+   private record LandscapePalette(Holder<Biome> sea, Holder<Biome> deepSea, Holder<Biome> rockyShore, Holder<Biome> river, Holder<Biome> volcanic) {
+      static final Codec<LandscapePalette> CODEC = RecordCodecBuilder.create(i -> i.group(
+         Biome.CODEC.fieldOf("sea").forGetter(LandscapePalette::sea),
+         Biome.CODEC.fieldOf("deep_sea").forGetter(LandscapePalette::deepSea),
+         Biome.CODEC.fieldOf("rocky_shore").forGetter(LandscapePalette::rockyShore),
+         Biome.CODEC.fieldOf("river").forGetter(LandscapePalette::river),
+         Biome.CODEC.fieldOf("volcanic").forGetter(LandscapePalette::volcanic)
+      ).apply(i, LandscapePalette::new));
+      Stream<Holder<Biome>> biomes() {return Stream.of(sea,deepSea,rockyShore,river,volcanic);}
    }
 
    private record LakeBands(Holder<Biome> shelf, Holder<Biome> shallows, Holder<Biome> open, Holder<Biome> deep, Holder<Biome> basin) {

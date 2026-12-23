@@ -75,6 +75,19 @@ public final class RegionMap {
       return TerrainNoise.lerp(var17, var19, var14);
    }
 
+   /** Broad landform signals for ecology. Sample only the region halo, not an adjacent unloaded tile.
+    * out = gradient magnitude, signed crown (hollow < 0), aspect toward prevailing exposure. */
+   public void ecologicalShape(int x, int z, double[] out) {
+      int r = Math.min(24, 2 * this.spacing);
+      double west = baseHeightAt(x-r,z), east = baseHeightAt(x+r,z);
+      double north = baseHeightAt(x,z-r), south = baseHeightAt(x,z+r);
+      double dx = (east-west)/(2*r), dz = (south-north)/(2*r);
+      double grade = Math.hypot(dx,dz);
+      out[0] = grade;
+      out[1] = baseHeightAt(x,z) - 0.25 * (west+east+north+south);
+      out[2] = -(0.65*dx+0.76*dz) / Math.max(0.35,grade);
+   }
+
    public double scottishWeightAt(int var1, int var2) {
       return BiomeClimate.scottishWeight(this.detailSeed, var1, var2);
    }

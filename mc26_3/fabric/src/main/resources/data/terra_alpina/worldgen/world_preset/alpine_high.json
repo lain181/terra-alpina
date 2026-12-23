@@ -15,6 +15,13 @@
           "rock": "minecraft:stony_peaks",
           "summit": "minecraft:jagged_peaks",
           "scottish_highlands": "terra_alpina:scottish_highlands",
+          "landscape_biomes": {
+            "sea": "minecraft:cold_ocean",
+            "deep_sea": "minecraft:deep_cold_ocean",
+            "rocky_shore": "minecraft:stony_shore",
+            "river": "minecraft:river",
+            "volcanic": "terra_alpina:volcanic_uplands"
+          },
           "lake": "minecraft:river",
           "lake_bands": {
             "shelf": "terra_alpina:lake_shelf",
