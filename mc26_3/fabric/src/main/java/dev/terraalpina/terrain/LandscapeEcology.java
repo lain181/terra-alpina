@@ -17,7 +17,7 @@ public final class LandscapeEcology {
    private static boolean marineAt(long seed,TerrainGenerator t,RegionMap here,int x,int z,int qx,int qz) {
       RegionMap r=owner(t,here,x,z,qx,qz);
       return r.waterAt(qx,qz)==BiomeClimate.SEA_LEVEL && r.heightAt(qx,qz)<BiomeClimate.SEA_LEVEL
-         && BiomeClimate.oceanWeight(seed,qx,qz)>0.075 && CoastalHabitat.marine(t,qx,qz);
+         && (BiomeClimate.oceanWeight(seed,qx,qz)>0.075 || t.inletAt(qx,qz)>.05) && CoastalHabitat.marine(t,qx,qz);
    }
    private static boolean coastNearby(long seed,TerrainGenerator t,RegionMap r,int x,int z) {
       // Fixed maximum physical width. Climate alone formerly produced a 'shore' 688 blocks inland.
@@ -45,7 +45,7 @@ public final class LandscapeEcology {
          case 2->(4.0-6.0*g*g+3.0*g*g*g)/6.0;default->f*f*f/6.0;};
    }
    public static Cover cover(long seed, ClimateEngine climate, TerrainGenerator terrain, RegionMap region, int x, int z, double h, int water) {
-      double sea = BiomeClimate.oceanWeight(seed,x,z);
+      double sea = Math.max(BiomeClimate.oceanWeight(seed,x,z),.4*terrain.inletAt(x,z));
       if (water > h) {
          if (water == BiomeClimate.SEA_LEVEL && sea > 0.075 && CoastalHabitat.marine(terrain,x,z))
             return sea > 0.62 && water-h > 7.0 && shelfDepth(terrain,region,x,z)>22.0 ? Cover.DEEP_SEA : Cover.SEA;

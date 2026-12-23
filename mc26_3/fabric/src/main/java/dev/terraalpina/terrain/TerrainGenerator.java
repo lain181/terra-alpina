@@ -28,12 +28,14 @@ public final class TerrainGenerator {
       } else {
          GlacialValley var7 = GlacialValley.fromSeed(var1);
          GlacialRanges ranges = new GlacialRanges(var1, var7, var3.generation());
-         this.mountains = new WorldHeightField(var1, ranges);
+         this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17);
          this.hydrology = new GlacialLakes(var1, this.mountains, var7, var3);
       }
 
       this.cache = new RegionCache<>(var3.cacheRegions(), this::buildRegion);
    }
+
+   double inletAt(int x,int z){return mountains instanceof WorldHeightField f && f.troughs!=null ? f.troughs.inlet(x,z) : 0;}
 
    public RegionMap regionAt(int var1, int var2) {
       return this.cache.get(Math.floorDiv(var1, 512), Math.floorDiv(var2, 512));
@@ -62,7 +64,9 @@ public final class TerrainGenerator {
                }
                float h = var9[idx];
                int riverW = WorldHeightField.riverWaterLevelAt(this.seed, wx, wz);
-               if (riverW > 0 && h < (float)riverW) {
+               if (h < BiomeClimate.SEA_LEVEL && this.inletAt(wx,wz)>.56) {
+                  var10[idx]=(short)BiomeClimate.SEA_LEVEL;
+               } else if (riverW > 0 && h < (float)riverW) {
                   var10[idx] = (short)riverW;
                } else if (h < (float)BiomeClimate.SEA_LEVEL) {
                   if ((long)wx * wx + (long)wz * wz > (long)(BiomeClimate.SPAWN_CORE_RADIUS * BiomeClimate.SPAWN_CORE_RADIUS)) {

@@ -37,3 +37,21 @@ python tools/terrain-audit/build_fabric_preview.py --base-jar <original.jar> --j
 A successful build verifies the ZIP entry set, unchanged bytes, new classes/resources and declared Fabric entrypoints. That is not equivalent to loading a world in Minecraft. Never put this preview and the baseline JAR in the same mods directory: both have the same mod ID. No build products belong in Git.
 
 For the second private preview add `--preview-label natural.alpha.2`. Fabric then reports `0.15.21+natural.alpha.2`; the mod ID, loader, game requirement and entrypoints stay unchanged.
+
+### Structural coast pilot (Fabric 26.3, generation 17)
+
+CoastalTroughs ranks coastal candidates on a 4,096-block owner grid, checks an offshore
+continental run, flanking glacial relief and regional lithology, then steers a finite
+trough between nearby shoulders. A site may be empty; its owner does not clip the
+geometry. Exposed shelf bedrock uses local structural fabric instead of a world diagonal.
+This is a finite procedural model, not terrain erosion, measured bathymetry, or complete
+world-ocean connectivity. Two adjacent cells may drain to the same basin. Earlier
+generation numbers retain their former coast.
+
+With the offline survey classes compiled, run `TroughSurvey 4 > sites.csv` in the
+`dev.terraalpina.terrain` package; `TroughWaterCheck sites.csv` reads final STANDARD
+region heights and water along those same finite routes. To compare a previous JAR, put
+it before the survey classes on the classpath and reuse the exact same sites.csv.
+`-Dterrain.trough.gates=true` checks the inundated share in the three example seeds.
+`ReliefSurvey seed centerX centerZ samples step output.bin` writes actual water and
+bed heights to the terrain atlas format; its marker is not a resolved biome ID.

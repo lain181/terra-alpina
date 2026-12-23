@@ -7,12 +7,15 @@ package dev.terraalpina.terrain;
  */
 public final class WorldHeightField implements HeightField.Area {
    private static final ThreadLocal<double[]> RIVER_SCRATCH = ThreadLocal.withInitial(() -> new double[6]);
+   private static final ThreadLocal<StructuralFabric.Sample> STRIKE=ThreadLocal.withInitial(StructuralFabric.Sample::new);
    private final long seed;
    private final GlacialRanges alpine;
+   final CoastalTroughs troughs;
 
-   WorldHeightField(long seed, GlacialRanges alpine) {
+   WorldHeightField(long seed, GlacialRanges alpine, boolean modern) {
       this.seed = seed;
       this.alpine = alpine;
+      this.troughs = modern ? new CoastalTroughs(seed,alpine) : null;
       RiverNetwork.register(seed, alpine);
    }
 
@@ -43,12 +46,12 @@ public final class WorldHeightField implements HeightField.Area {
       }
    }
 
-   private static double blendedElevation(long seed, double x, double z, double alpineH) {
+   private double blendedElevation(long seed, double x, double z, double alpineH) {
       double[] w = new double[4];
       return blendedElevation(seed, x, z, alpineH, w);
    }
 
-   private static double blendedElevation(long seed, double x, double z, double alpineH, double[] w) {
+   private double blendedElevation(long seed, double x, double z, double alpineH, double[] w) {
       double[] rv = RIVER_SCRATCH.get();
       RiverNetwork.forSeed(seed).sample(x, z, rv);
       BiomeClimate.provinceWeights(seed, x, z, w);
@@ -68,7 +71,8 @@ public final class WorldHeightField implements HeightField.Area {
          h += w[3] * volcanicElevation(seed, x, z, alpineH, uplift);
       }
       h = applyContinentalRivers(seed, x, z, h, localRiverStage(riverSurf,rv), w, rv);
-      return applyOceanCoast(seed, x, z, h, w, rv);
+      double coast=applyOceanCoast(seed, x, z, h, w, rv);
+      return this.troughs==null ? coast : this.troughs.bed(x,z,coast);
    }
 
    @Override
@@ -467,7 +471,7 @@ public final class WorldHeightField implements HeightField.Area {
     * Universal continental coastline transition into real open oceans (SEA_LEVEL = 64):
     * Mountain ridges jut out as dramatic headlands/fjords directly into deep water; traced river mouths open cleanly into bays.
     */
-   private static double applyOceanCoast(long seed, double x, double z, double h, double[] w, double[] rv) {
+   private double applyOceanCoast(long seed, double x, double z, double h, double[] w, double[] rv) {
       double seaW = BiomeClimate.oceanWeight(seed, x, z);
       double ridgeProm = TerrainNoise.smooth(105.0, 215.0, h) * 0.10 * (1.0 - TerrainNoise.smooth(0.45, 0.85, seaW));
       double effSeaW = Math.clamp(seaW - ridgeProm, 0.0, 1.0);
@@ -547,6 +551,18 @@ public final class WorldHeightField implements HeightField.Area {
       if (shelf < 0.001) return oceanElev + flatStack * 22.0;
       double sx = x + 72.0 * TerrainNoise.sample(seed + 6175L, x, z, 330.0);
       double sz = z + 65.0 * TerrainNoise.sample(seed + 6176L, x, z, 275.0);
+      if (this.troughs!=null) {
+         // Only marine shelf outcrops use resistant bands. The same seed-anchored
+         // fabric steers the neighbouring glacial ridges. Layered rock is locally
+         // directional but a sediment plain is not turned into parallel teeth.
+         StructuralFabric.Sample fabric=STRIKE.get();StructuralFabric.sample(seed,sx,sz,fabric);
+         double exposure=Math.clamp(.12+.68*sheerCoast+.20*(w[0]+w[1])+.14*w[3],0,1);
+         double pocket=TerrainNoise.sample(seed+6191L,sx,sz,615);
+         double belt=TerrainNoise.smooth(-.23,.46,.74*pocket+.26*fabric.rib);
+         double grain=.61*TerrainNoise.sample(seed+6177L,sx,sz,177)+.39*TerrainNoise.sample(seed+6178L,sx,sz,70);
+         double crown=TerrainNoise.smooth(-.30,.54,(.36+.26*exposure)*fabric.rib+(.64-.26*exposure)*grain);
+         return oceanElev+flatStack*22.0+shelf*belt*crown*(47+10*exposure)*(1-riverMouthChannel);
+      }
       double along = 0.83 * sx + 0.56 * sz, across = -0.56 * sx + 0.83 * sz;
       double belt = TerrainNoise.smooth(-0.06, 0.56,
          TerrainNoise.sample(seed + 6191L, along * 0.55, across * 1.32, 580.0));
