@@ -11,7 +11,7 @@ public class TroughWaterCheck {
             String[] s=row.split(",");long seed=Long.parseLong(s[0]);
             if(seed!=old){old=seed;t=new TerrainGenerator(seed,new WorldgenConfig(WorldgenConfig.Quality.STANDARD,56,17));num=0;}
             if(num++>=2)continue;
-            double sum=0,last=0,connected=0,gap=0;boolean open=true;int wet=0,tot=0;
+            double sum=0,last=0,connected=0;boolean open=true;int wet=0,tot=0;
             for(int i=4;i<s.length;i++){
                 String[] a=s[i-1].split(":"),b=s[i].split(":");
                 double ax=Double.parseDouble(a[0]),az=Double.parseDouble(a[1]),bx=Double.parseDouble(b[0]),bz=Double.parseDouble(b[1]);
@@ -19,7 +19,7 @@ public class TroughWaterCheck {
                 for(int j=0;j<n;j++){
                     double f=(double)j/n;int x=(int)Math.round(ax+f*(bx-ax)),z=(int)Math.round(az+f*(bz-az));
                     RegionMap r=t.regionAt(x,z);double h=r.heightAt(x,z);int w=r.waterAt(x,z);boolean seawater=w==64&&h<w;
-                    if(seawater){wet++;last=sum;if(open)connected=sum;gap=0;}else {gap+=len/n;if(gap>25)open=false;}
+                    if(seawater){wet++;last=sum;if(open)connected=sum;}else {open=false;}
                     tot++;sum+=len/n;
                 }
             }
