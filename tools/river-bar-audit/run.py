@@ -13,9 +13,10 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write_text("\n".join('"'+str(arg).replace(chr(92),"/")+'"' for arg in argv),"utf8")
         exe=a.jdk.resolve()/"bin"/(tool+(".exe" if os.name=="nt" else ""))
         subprocess.run([exe,"@"+str(f)],check=True,cwd=out)
-    sources=[root/"mc26_3/fabric/src/main/java/dev/terraalpina/minecraft/RiverBarMaterials.java",Path(__file__).with_name("RiverBarAudit.java").resolve(),root/"tools/terrain-audit/FeederAudit.java"]
+    sources=[root/"mc26_3/fabric/src/main/java/dev/terraalpina/minecraft/RiverBarMaterials.java",Path(__file__).with_name("RiverBarAudit.java").resolve(),Path(__file__).with_name("RiverEdgeAudit.java").resolve(),root/"tools/terrain-audit/FeederAudit.java"]
     call("javac",["--release","25","-proc:none","-encoding","UTF-8","-cp",cp,"-d",out,*sources])
     vm=["-Xmx770m","-XX:ActiveProcessorCount=2","-Djava.awt.headless=true","-cp",cp]
     call("java",[*vm,"dev.terraalpina.minecraft.RiverBarAudit",*a.seeds])
+    call("java",[*vm,"dev.terraalpina.minecraft.RiverEdgeAudit",out/"edge.csv"])
     for hold in ("false","true"):
         call("java",["-Dterrain.holdout="+hold,*vm,"dev.terraalpina.terrain.FeederAudit"])
