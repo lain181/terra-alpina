@@ -12,12 +12,18 @@ public final class WorldHeightField implements HeightField.Area {
    private final long seed;
    private final GlacialRanges alpine;
    final CoastalTroughs troughs;
+   final SedimentaryCoast pockets;
 
    WorldHeightField(long seed, GlacialRanges alpine, boolean modern) {
       this.seed = seed;
       this.alpine = alpine;
       this.troughs = modern ? new CoastalTroughs(seed,alpine) : null;
       RiverNetwork.register(seed, alpine);
+      this.pockets=!modern ? null : new SedimentaryCoast(seed,(x0,z0,x1,z1)->{
+         HeightField field=alpine.forArea(x0,z0,x1,z1);
+         double[] weights=new double[4];
+         return (x,z)->blendedElevation(seed,x,z,field.elevation(x,z),weights,false);
+      },this.troughs);
    }
 
    boolean usesAlpineErosion() {
@@ -53,6 +59,10 @@ public final class WorldHeightField implements HeightField.Area {
    }
 
    private double blendedElevation(long seed, double x, double z, double alpineH, double[] w) {
+      return blendedElevation(seed,x,z,alpineH,w,true);
+   }
+
+   private double blendedElevation(long seed, double x, double z, double alpineH, double[] w, boolean allowPocket) {
       double[] rv = this.troughs==null ? RIVER_SCRATCH.get() : FLOOR.get();
       RiverNetwork.forSeed(seed).sample(x, z, rv);
       BiomeClimate.provinceWeights(seed, x, z, w);
@@ -73,7 +83,10 @@ public final class WorldHeightField implements HeightField.Area {
       }
       h = applyContinentalRivers(seed, x, z, h, localRiverStage(riverSurf,rv), w, rv);
       double coast=applyOceanCoast(seed, x, z, h, w, rv);
-      return this.troughs==null ? coast : this.troughs.bed(x,z,coast);
+      if(this.troughs==null) return coast;
+      double inherited=this.troughs.bed(x,z,coast);
+      return allowPocket && inherited>53 && inherited<83
+          ? this.pockets.bed(x,z,inherited) : inherited;
    }
 
    @Override
