@@ -172,7 +172,7 @@ final class CoastalTroughs {
         return ls==null?NONE:ls.toArray(Reach[]::new);
     }
     Reach[] reaches(int cellX,int cellZ){return sites.get(cellX,cellZ);}
-    private Reach[] nearby(double x,double z){
+    Reach[] nearby(double x,double z){
         // Candidate anchors are >=4900 blocks from origin. The longest upstream
         // reach including the dry head is at most 3080 blocks plus its sidewall.
         if(x*x+z*z<1100.0*1100.0)return NONE;

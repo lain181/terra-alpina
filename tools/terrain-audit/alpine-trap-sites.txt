@@ -1,0 +1,6 @@
+former-v1-massif 1 STANDARD -402 -1136
+former-v1-home 1 STANDARD 1088 -1104
+former-rejected-saddle 6437427750436655120 STANDARD 373 -3824
+former-v1-corrie 6437427750436655120 STANDARD 661 -2816
+high-tarn 1 HIGH 560 -1024
+known-waterfall 12345 HIGH 396 -2879

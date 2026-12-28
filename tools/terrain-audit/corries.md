@@ -1,0 +1,12 @@
+# Dry highland landmark pilot: open-sided glacial corries
+
+References: [Corrie Fee NNR management plan](https://www.nature.scot/doc/management-plan-corrie-fee-national-nature-reserve-2018-2028), [NatureScot Cairngorms landscape evolution](https://www.nature.scot/sites/default/files/2021-08/NatureScot%20LCA%20Review%20-%20CAIRNGORMS%20-%20LANDSCAPE%20EVOLUTION%20AND%20INFLUENCES%20-%20pdf%20-%20July%202021%20%28A3509757%29.pdf), and [cirques in three Icelandic regions](https://onlinelibrary.wiley.com/doi/10.1111/bor.12295). The game interpretation is a compact amphitheatre on an existing highland flank, with continuous high headwall and side shoulders, shallow sloping floor, fragmentary talus margins, and an open side facing downhill. Aspect is a weak tie-breaker, not a compass-locked placement rule. This is not a glacier simulation and adds no water or new rock/vegetation blocks.
+
+Each 2560×2560 owner cell may have one landmark, limited to inland alpine/Scottish relief and outside the authored spawn. A region never places its own independent circular stamp. It evaluates exactly the same world-coordinate landmark as its neighbors, using a seed-keyed bounded cache. Site selection checks an actual high shoulder, a lower lip, a lower downhill continuation, and whether the dry carve would trap the result behind a river-protected sill. The terrain hook is after hydrology on generation 18+, and leaves generation 17 and older untouched. Water lattice entries and their adjacent support are protected; the carve also fades out before routed rivers and avoids all coastal height fields. Existing high-frequency detail and terrain materials still follow the resulting terrain, so local sub-voxel detail is not identical to the coarse cut.
+
+`CorrieAudit` compares the actual Fabric terrain core in gen17 vs gen18 (a landmark-only build, no Minecraft block integration). It checks water levels, wet ground heights, wet/dry state, physically carved thickness, already-existing seam differences, and an open outlet route from the centre at ≤5 blocks above its level. It can write actual sampled 576×576-window terrain and centreline profiles as CSV. JVM commands after one shared+Fabric overlay terrain compile:
+
+```sh
+java -Xmx1g -XX:ActiveProcessorCount=2 -cp "$CLASSES" dev.terraalpina.terrain.CorrieAudit out STANDARD
+java -Xmx1g -XX:ActiveProcessorCount=2 -cp "$CLASSES" dev.terraalpina.terrain.CorrieAudit out-high HIGH
+```

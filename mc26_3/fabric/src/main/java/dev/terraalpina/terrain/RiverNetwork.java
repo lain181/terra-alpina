@@ -853,9 +853,23 @@ public final class RiverNetwork {
          }
       }
 
+      // A conservative union for the dry floodplain pass. The original sampler still
+      // uses its own full halo; no route, scalar stage or water mask is changed here.
+      double scrollMinX=Double.POSITIVE_INFINITY,scrollMaxX=Double.NEGATIVE_INFINITY;
+      double scrollMinZ=Double.POSITIVE_INFINITY,scrollMaxZ=Double.NEGATIVE_INFINITY;
+      for(Segment seg:segList) {
+         if(seg.form0==null || Math.max(seg.form0.mobility,seg.form1.mobility)<=.20
+            || Math.max(Math.abs(seg.form0.turn),Math.abs(seg.form1.turn))<=.08) continue;
+         double pad=8.0*Math.max(seg.hw0,seg.hw1)+12.0;
+         scrollMinX=Math.min(scrollMinX,Math.min(seg.x0,seg.x1)-pad);
+         scrollMinZ=Math.min(scrollMinZ,Math.min(seg.z0,seg.z1)-pad);
+         scrollMaxX=Math.max(scrollMaxX,Math.max(seg.x0,seg.x1)+pad);
+         scrollMaxZ=Math.max(scrollMaxZ,Math.max(seg.z0,seg.z1)+pad);
+      }
       return new TileRivers(
          segList.isEmpty() ? NO_SEGMENTS : segList.toArray(Segment[]::new),
-         lakeList.isEmpty() ? NO_LAKES : lakeList.toArray(RiverLake[]::new),fans.toArray(FloodplainGeometry.Fan[]::new)
+         lakeList.isEmpty() ? NO_LAKES : lakeList.toArray(RiverLake[]::new),fans.toArray(FloodplainGeometry.Fan[]::new),
+         scrollMinX,scrollMinZ,scrollMaxX,scrollMaxZ
       );
    }
 
@@ -873,12 +887,21 @@ public final class RiverNetwork {
    public void sample(double x, double z, double[] out) {
       int tx = Math.floorDiv((int)Math.floor(x), TILE_SIZE);
       int tz = Math.floorDiv((int)Math.floor(z), TILE_SIZE);
-      TileRivers tile = this.tileCache.get(tx, tz);
+      sampleInTile(x,z,out,this.tileCache.get(tx,tz),true);
+   }
 
+   boolean sampleFloodplain(int x,int z,double[] out) {
+      var tile=this.tileCache.get(Math.floorDiv(x,TILE_SIZE),Math.floorDiv(z,TILE_SIZE));
+      if(x<tile.scrollMinX || x>tile.scrollMaxX || z<tile.scrollMinZ || z>tile.scrollMaxZ)return false;
+      sampleInTile(x,z,out,tile,false);
+      return out[7]>.20 && Math.abs(out[6])>.08;
+   }
+
+   private void sampleInTile(double x,double z,double[] out,TileRivers tile,boolean includeFans) {
       boolean morph=out.length>=10;
       if(morph) {
          out[6]=0;out[7]=0;out[8]=0;out[9]=0;
-         for(var fan:tile.fans)out[9]=Math.max(out[9],fan.relief(x,z));
+         if(includeFans) for(var fan:tile.fans)out[9]=Math.max(out[9],fan.relief(x,z));
       }
       double lakeChan = 0.0;
       double lakeVal = 0.0;
@@ -968,6 +991,21 @@ public final class RiverNetwork {
       }
    }
 
+   // Gen21 consumers query existing routes without modifying their geometry or seed caches.
+   static final int HEADWATER_CELL = SOURCE_CELL;
+   record HeadwaterAnchor(double x,double z,double upstreamBearing) {}
+   List<HeadwaterAnchor> headwaterAnchors(int cx,int cz) {
+      River r=riverCache.get(cx,cz);
+      if(r.segments.length==0)return List.of();
+      List<HeadwaterAnchor> list=new ArrayList<>(4);
+      for(int i:new int[]{0,6,14,24}) {
+         if(i+2>=r.segments.length)break;
+         Segment a=r.segments[i],b=r.segments[i+2];
+         list.add(new HeadwaterAnchor(a.x0,a.z0,Math.atan2(a.z0-b.z1,a.x0-b.x1)));
+      }
+      return list;
+   }
+
    /**
     * Lists all ocean-bound rivers whose bounding box intersects [-halfRange, +halfRange] (used by verification audits).
     */
@@ -1023,7 +1061,8 @@ public final class RiverNetwork {
    private record RiverLake(int x, int z, double r, double depth) {
    }
 
-   private record TileRivers(Segment[] segments, RiverLake[] lakes,FloodplainGeometry.Fan[] fans) {
+   private record TileRivers(Segment[] segments, RiverLake[] lakes,FloodplainGeometry.Fan[] fans,
+                            double scrollMinX,double scrollMinZ,double scrollMaxX,double scrollMaxZ) {
    }
 
    private static final class Segment {

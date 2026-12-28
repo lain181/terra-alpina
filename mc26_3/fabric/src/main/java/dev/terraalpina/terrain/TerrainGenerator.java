@@ -12,6 +12,12 @@ public final class TerrainGenerator {
    private final HeightField.Area mountains;
    private final RegionalHydrology hydrology;
    private final RegionCache<RegionMap> cache;
+   private final RegionCache<RegionMap> headwaterBaseCache;
+   private final MountainHeadwaters headwaters;
+   private final MarineDepth marineDepth;
+   private final MountainFoothills foothills;
+   private final WorldHeightField foothillMountains;
+   private final MaritimeMountains maritime;
 
    public TerrainGenerator(long var1, WorldgenConfig var3) {
       this.seed = var1;
@@ -28,11 +34,18 @@ public final class TerrainGenerator {
       } else {
          GlacialValley var7 = GlacialValley.fromSeed(var1);
          GlacialRanges ranges = AlpinaRidgeFabric.ranges(var1, var7, var3.generation());
-         this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17);
+         this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17, var3.generation()>=22);
          this.hydrology = new GlacialLakes(var1, this.mountains, var7, var3);
       }
 
+      this.foothills = var3.generation() >= WorldgenConfig.NATURAL_MASSIFS ? new MountainFoothills(var1) : null;
+      this.foothillMountains = this.foothills == null ? null : ((WorldHeightField)this.mountains).foothillGeometry(this.foothills);
+      this.maritime = var3.generation() >= WorldgenConfig.MARITIME_MOUNTAINS ? new MaritimeMountains(var1,var3.quality().spacing,var3.cacheRegions()) : null;
       this.cache = new RegionCache<>(var3.cacheRegions(), this::buildRegion);
+      this.headwaterBaseCache = var3.generation() >= WorldgenConfig.MOUNTAIN_HEADWATERS ? new RegionCache<>(var3.cacheRegions(),this::buildBaseRegion) : null;
+      this.headwaters = headwaterBaseCache == null ? null : new MountainHeadwaters(seed,
+          (x,z)->headwaterBaseCache.get(Math.floorDiv(x,512),Math.floorDiv(z,512)));
+      this.marineDepth = var3.generation() >= WorldgenConfig.ECOSYSTEMS ? new MarineDepth(var1, var3.quality().spacing, this) : null;
    }
 
    // Read-only access to the already classified pocket in this physical coastal cell.
@@ -41,11 +54,60 @@ public final class TerrainGenerator {
 
    double inletAt(int x,int z){return mountains instanceof WorldHeightField f && f.troughs!=null ? f.troughs.inlet(x,z) : 0;}
 
+   public int generation() { return config.generation(); }
+
+   public boolean ecosystems() { return config.generation() >= WorldgenConfig.ECOSYSTEMS; }
+
+   CoastalTroughs.Reach[] coastalReachesAt(int x,int z) {
+      return mountains instanceof WorldHeightField f && f.troughs!=null ? f.troughs.nearby(x,z) : null;
+   }
+
+   void vegetationProvinceWeights(double x,double z,double height,double[] weights) {
+      vegetationProvinceWeights(maritime==null ? null : regionAt((int)Math.floor(x),(int)Math.floor(z)),x,z,height,weights);
+   }
+
+   void vegetationProvinceWeights(RegionMap region,double x,double z,double height,double[] weights) {
+      BiomeClimate.provinceWeights(seed,x,z,weights);
+      if(maritime!=null) MaritimeMountains.ecology(seed,x,z,region.maritimeMountainAt(x,z),weights);
+      if(config.generation()>=22 && region.waterAt((int)Math.floor(x),(int)Math.floor(z))==0) AtlanticHighlands.ecology(seed,x,z,weights);
+      if(foothills!=null) {
+         double a=foothills.retention(x,z)*TerrainNoise.smooth(120,180,height);
+         weights[0]+=a*(1-weights[0]);
+         for(int i=1;i<4;i++)weights[i]*=1-a;
+      }
+   }
+
    public RegionMap regionAt(int var1, int var2) {
       return this.cache.get(Math.floorDiv(var1, 512), Math.floorDiv(var2, 512));
    }
 
+   /** Completed inherited water support, without triggering a fresh regional headwater overlay. */
+   RegionMap marineRasterAt(int x,int z) {
+      return headwaterBaseCache==null ? regionAt(x,z) : headwaterBaseCache.get(Math.floorDiv(x,512),Math.floorDiv(z,512));
+   }
+
    RegionMap buildRegion(int var1, int var2) {
+      RegionMap inherited;
+      if(headwaters==null)inherited=buildBaseRegion(var1,var2);
+      else {
+         RegionMap base=headwaterBaseCache.get(var1,var2);
+         MountainHeadwaters.Overlay overlay=headwaters.overlay(var1,var2);
+         inherited=overlay==null ? base : base.withHeadwaters(overlay);
+      }
+      // All inherited geomorphology and exact headwater routes have already
+      // completed. Change only their vertical exaggeration, consistently.
+      if(config.generation()>=WorldgenConfig.ALPINE_PERSPECTIVE)inherited=inherited.withAlpineReliefProfile();
+      if(config.generation()>=WorldgenConfig.ATLANTIC_RELIEF)inherited=inherited.withAtlanticReliefProfile();
+      if(config.generation()>=WorldgenConfig.LAKE_FLANKS)
+         inherited=inherited.withLakeFlanks(new LakeFlankProfile.Field(seed,var1,var2,this::marineRasterAt));
+      return inherited;
+   }
+
+   MountainHeadwaters headwaters(){return headwaters;}
+
+   public boolean headwatersEnabled(){return headwaters!=null;}
+
+   private RegionMap buildBaseRegion(int var1, int var2) {
       TerrainGenerator.RegionBuild var3 = new TerrainGenerator.RegionBuild();
       var3.begin();
       int var4 = this.config.quality().spacing;
@@ -54,7 +116,10 @@ public final class TerrainGenerator {
       int var7 = var1 * 512 - 3 * var4;
       int var8 = var2 * 512 - 3 * var4;
       float[] var9 = erodedGrid(this.mountains, var7, var8, var4, var6, var5);
+      boolean broaden = foothillMountains != null && MountainFoothills.affects(var7,var8,var4,var6);
+      float[] originalRelief = broaden ? var9.clone() : null;
       short[] var10 = new short[var9.length];
+      boolean[] marineSource = this.marineDepth == null ? null : new boolean[var9.length];
       this.hydrology.carveLakes(var7, var8, var4, var6, var9, var10);
       if (!BiomeClimate.isPureAlpineBox(this.seed, var7, var8, var7 + (var6 - 1) * var4, var8 + (var6 - 1) * var4)) {
          for (int gz = 0; gz < var6; gz++) {
@@ -70,11 +135,15 @@ public final class TerrainGenerator {
                int riverW = WorldHeightField.riverWaterLevelAt(this.seed, wx, wz);
                if (h < BiomeClimate.SEA_LEVEL && this.inletAt(wx,wz)>.56) {
                   var10[idx]=(short)BiomeClimate.SEA_LEVEL;
+                  if (marineSource != null && riverW <= 0) marineSource[idx] = true;
                } else if (riverW > 0 && h < (float)riverW) {
                   var10[idx] = (short)riverW;
                } else if (h < (float)BiomeClimate.SEA_LEVEL) {
                   if ((long)wx * wx + (long)wz * wz > (long)(BiomeClimate.SPAWN_CORE_RADIUS * BiomeClimate.SPAWN_CORE_RADIUS)) {
                      var10[idx] = (short)BiomeClimate.SEA_LEVEL;
+                     if (marineSource != null && riverW <= 0 && BiomeClimate.oceanWeight(this.seed, wx, wz) > .27) {
+                        marineSource[idx] = true;
+                     }
                   }
                } else if (h < (float)BiomeClimate.SULFUR_POOL_WATER
                   && BiomeClimate.volcanicHighlandWeight(this.seed, wx, wz) > 0.45
@@ -85,12 +154,27 @@ public final class TerrainGenerator {
             }
          }
       }
+      // Repair the circular starter-massif cut after water has been assigned.
+      // Original topography still owns every lake, river and wet node.
+      if(broaden) {
+         float[] broadRelief = erodedGrid(foothillMountains,var7,var8,var4,var6,var5);
+         foothills.apply(this.hydrology,var7,var8,var4,var6,originalRelief,broadRelief,var9,var10);
+      }
+      // Alpha 7 dry-only passes after water assignment: no feedback into the watershed.
+      if (this.config.generation() >= 18) {
+         if (this.mountains instanceof WorldHeightField heightField) {
+            heightField.finishDryLandmarks(var7,var8,var4,var6,var9,var10);
+         }
+         FloodplainMosaic.apply(this.seed,var7,var8,var4,var6,var9,var10);
+      }
+      float[] inland = maritime == null ? null : maritime.apply(hydrology,foothills,var7,var8,var4,var6,var9,var10);
       var3.regionX = var1;
       var3.regionZ = var2;
       var3.spacing = var4;
       var3.commit();
       int var11 = this.config.generation();
-      return new RegionMap(var7, var8, var4, var6, var9, var10, this.seed, var11 >= 6, var11 >= 16, var11 >= 17);
+      RegionMap result = new RegionMap(var7, var8, var4, var6, var9, var10, this.seed, var11 >= 6, var11 >= 16, var11 >= 17, this.marineDepth, marineSource, inland);
+      return var11>=22 ? result.withAtlanticHighlands() : result;
    }
 
    static float[] erodedGrid(HeightField.Area var0, int var1, int var2, int var3, int var4, int var5) {

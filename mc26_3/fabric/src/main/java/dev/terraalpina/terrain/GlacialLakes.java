@@ -18,6 +18,7 @@ final class GlacialLakes implements RegionalHydrology {
    private final boolean layered;
    private final boolean deepBasins;
    private final boolean gradedShores;
+   private final boolean coherentBasins;
    private final ExpandedLakes expanded;
 
    GlacialLakes(long var1, HeightField.Area var3, GlacialValley var4, WorldgenConfig var5) {
@@ -27,6 +28,7 @@ final class GlacialLakes implements RegionalHydrology {
       this.layered = var5.generation() >= 4;
       this.deepBasins = var5.generation() >= 5;
       this.gradedShores = var5.generation() >= 17;
+      this.coherentBasins = var5.generation() >= 22;
       this.spacing = var5.quality().spacing;
       this.passes = var5.quality().erosionPasses;
       this.homeX = this.snap(var4.x(725.0, 0.0));
@@ -227,7 +229,9 @@ final class GlacialLakes implements RegionalHydrology {
             }
 
             if (this.gradedShores) {
-               return LakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18);
+               return this.coherentBasins
+                   ? BasinLakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18)
+                   : LakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18);
             }
 
             return GlacialLakes.Lake.trim(var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var14, var17, var62);

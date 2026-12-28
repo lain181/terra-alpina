@@ -45,7 +45,7 @@ public final class AlpinaBiomeSource extends BiomeSource {
       var0 -> var0.group(
             QUALITY_CODEC.optionalFieldOf("quality", WorldgenConfig.Quality.STANDARD).forGetter(var0x -> var0x.config.quality()),
             Codec.intRange(4, 256).optionalFieldOf("cache_regions", 64).forGetter(var0x -> var0x.config.cacheRegions()),
-            Codec.intRange(1, 17).optionalFieldOf("generation", 1).forGetter(var0x -> var0x.config.generation()),
+            Codec.intRange(1, WorldgenConfig.LAKE_FLANKS).optionalFieldOf("generation", 1).forGetter(var0x -> var0x.config.generation()),
             Biome.CODEC.fieldOf("plains").forGetter(var0x -> var0x.plains),
             Biome.CODEC.fieldOf("forest").forGetter(var0x -> var0x.forest),
             Biome.CODEC.fieldOf("taiga").forGetter(var0x -> var0x.taiga),
@@ -115,7 +115,8 @@ public final class AlpinaBiomeSource extends BiomeSource {
          int var4 = this.config.generation() >= 14 ? this.config.generation() : var3;
          WorldgenConfig var5 = new WorldgenConfig(this.config.quality(), this.config.cacheRegions(), var4);
          TerrainGenerator var6 = new TerrainGenerator(var1, var5);
-         ClimateEngine var7 = new ClimateEngine(var1, var3);
+         ClimateEngine var7 = this.config.generation() >= WorldgenConfig.ECOSYSTEMS
+            ? new ClimateEngine(var1, this.config.generation(), var6) : new ClimateEngine(var1, var3);
          KarstCaves var8 = this.config.generation() >= 7
             ? new KarstCaves(
                var1,
