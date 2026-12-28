@@ -2,7 +2,7 @@ package dev.terraalpina.terrain;
 /** Only the current Fabric terrain opts in; the older shared releases keep their old ranges. */
 final class AlpinaRidgeFabric {
     static GlacialRanges ranges(long seed,GlacialValley valley,int generation) {
-        if(generation!=17)return new GlacialRanges(seed,valley,generation);
+        if(generation<17)return new GlacialRanges(seed,valley,generation);
         // Called only by buildCell(), concurrently, so province scratch is local to the thread.
         ThreadLocal<double[]> scratch=ThreadLocal.withInitial(()->new double[4]);
         return new GlacialRanges(seed,valley,generation,(x,z)->{

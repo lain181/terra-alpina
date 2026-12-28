@@ -6,5 +6,8 @@ folder = root / 'mc26_3/fabric/src/main/resources/data/terra_alpina/worldgen/wor
 base = json.loads((folder/'alpine.json').read_text(encoding='utf-8'))
 for mode in ('off','vanilla','reduced'):
     preset = copy.deepcopy(base)
-    preset['dimensions']['minecraft:overworld']['generator']['cave_mode'] = mode
+    generator = preset['dimensions']['minecraft:overworld']['generator']
+    generator['cave_mode'] = mode
+    if mode == 'off':
+        generator['biome_source']['regions']['underground'].pop('deep_dark', None)
     (folder/('alpine_caves_' + mode + '.json')).write_text(json.dumps(preset, ensure_ascii=False, indent=2) + chr(10), encoding='utf-8')

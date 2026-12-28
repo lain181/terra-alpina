@@ -19,6 +19,7 @@ final class ExpandedLakes {
    private final boolean megaEnabled;
    private final boolean naturalShore;
    private final boolean gradedShores;
+   private final boolean coherentBasins;
    private final RegionCache<ExpandedLakes.Basin> megaLakes;
    private final RegionCache<ExpandedLakes.Basin> majorLakes;
    private final RegionCache<ExpandedLakes.Basin> riftLakes;
@@ -35,6 +36,7 @@ final class ExpandedLakes {
       this.megaEnabled = var7 >= 15;
       this.naturalShore = var7 >= 16;
       this.gradedShores = var7 >= 17;
+      this.coherentBasins = var7 >= 22;
       this.megaLakes = new RegionCache<>(8, this::buildMega);
       this.majorLakes = new RegionCache<>(Math.min(24, var4.cacheRegions()), this::buildMajor);
       this.riftLakes = new RegionCache<>(var4.cacheRegions(), this::buildRift);
@@ -352,7 +354,9 @@ final class ExpandedLakes {
          }
 
          if (this.gradedShores) {
-            return LakeMargins.trim(var9, var13, var14, var8, var12, (short)level, var15, carved, var32, wet);
+            return this.coherentBasins
+               ? BasinLakeMargins.trim(var9, var13, var14, var8, var12, (short)level, var15, carved, var32, wet)
+               : LakeMargins.trim(var9, var13, var14, var8, var12, (short)level, var15, carved, var32, wet);
          }
 
          float[] bank = smoothShore(level, var15, carved, var32, count, wet, var12, var8, this.naturalShore);

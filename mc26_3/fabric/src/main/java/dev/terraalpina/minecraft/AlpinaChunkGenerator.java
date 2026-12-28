@@ -39,6 +39,7 @@ import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeGenerationSettings.PlainBuilder;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -315,13 +316,14 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
                double vw = volcanicW[var12];
                int wx = minBlockX + var13;
                int wz = minBlockZ + var14;
+               boolean fractured=region.atlanticRelief()&&region.atlanticReliefWeight(wx,wz)>.24;
 
                for (int var17 = Math.max(var11, var1); var17 <= var15; var17++) {
                   BlockState var18;
                   if (var17 > var3[var12]) {
                      var18 = SurfaceGenerator.WATER;
                   } else if (sw > 0.001 || vw > 0.001) {
-                     var18 = ScottishSurface.ground(var5[var12], var3[var12] - var17, var17, var3[var12], seed, wx, wz, var6[var12], var1, var16, sw, vw);
+                     var18 = ScottishSurface.ground(var5[var12], var3[var12] - var17, var17, var3[var12], seed, wx, wz, var6[var12], var1, var16, sw, vw,region.atlanticHighlands(),fractured);
                   } else {
                      var18 = SurfaceGenerator.ground(var5[var12], var3[var12] - var17, var17, var6[var12], var1, var16);
                   }
@@ -450,11 +452,12 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
          : SurfaceGenerator.skin(var6, var5.climate(), var5.seed(), var1, var2, var7, var8);
       int var14 = SurfaceGenerator.strataAt(var6, var5.climate(), var5.seed(), var1, var2, var7, var13);
 
+      boolean fractured=var6.atlanticRelief()&&var6.atlanticReliefWeight(var1,var2)>.24;
       for (int var15 = var9; var15 <= Math.min(var10, Math.max(var7, var8)); var15++) {
          if (var15 > var7) {
             var11[var15 - var9] = SurfaceGenerator.WATER;
          } else if (sw > 0.001 || vw > 0.001) {
-            var11[var15 - var9] = ScottishSurface.ground(var13, var7 - var15, var15, var7, var5.seed(), var1, var2, var12, var9, var14, sw, vw);
+            var11[var15 - var9] = ScottishSurface.ground(var13, var7 - var15, var15, var7, var5.seed(), var1, var2, var12, var9, var14, sw, vw,var6.atlanticHighlands(),fractured);
          } else {
             var11[var15 - var9] = SurfaceGenerator.ground(var13, var7 - var15, var15, var12, var9, var14);
          }
@@ -471,6 +474,17 @@ public final class AlpinaChunkGenerator extends ChunkGenerator {
       super.applyBiomeDecoration(var1, var2, var3);
       if (this.biomes.alpineRevision() && !SharedConstants.debugVoidTerrain(var2.getPos())) {
          AlpinaVegetation.decorate(var1, var2.getPos(), var3, this, this.biomes.world());
+         MarineFlora.decorate(var1,var2,this.biomes.world());
+         var terrain=this.biomes.world().terrain();
+         if(terrain.headwatersEnabled()) {
+            var pos=var2.getPos();
+            var region=terrain.regionAt(pos.getMinBlockX(),pos.getMinBlockZ());
+            for(int z=pos.getMinBlockZ();z<pos.getMinBlockZ()+16;z++)for(int x=pos.getMinBlockX();x<pos.getMinBlockX()+16;x++){
+               if(!region.headwaterLipAt(x,z))continue;
+               BlockPos lip=new BlockPos(x,region.waterAt(x,z),z);
+               if(var1.getFluidState(lip).is(Fluids.WATER))var1.scheduleTick(lip,Fluids.WATER,1);
+            }
+         }
       }
    }
 

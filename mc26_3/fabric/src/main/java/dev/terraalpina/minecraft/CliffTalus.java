@@ -115,7 +115,7 @@ final class CliffTalus {
       int strata = climate.layered() ? SurfaceGenerator.strataAt(region, climate, seed, x, z, y, old)
          : SurfaceGenerator.NO_STRATA;
       int bedrock = SurfaceGenerator.bedrockDepth(seed, x, z);
-      return local ? ScottishSurface.ground(old, 0, y, y, seed, x, z, bedrock, -64, strata, sw, vw)
+      return local ? ScottishSurface.ground(old, 0, y, y, seed, x, z, bedrock, -64, strata, sw, vw,region.atlanticHighlands(),region.atlanticRelief()&&region.atlanticReliefWeight(x,z)>.24)
          : SurfaceGenerator.ground(old, 0, y, bedrock, -64, strata);
    }
 

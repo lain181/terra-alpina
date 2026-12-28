@@ -16,6 +16,7 @@ final class ShoreMicrofacies {
                 ||original.is(Blocks.DEEPSLATE)||original.is(Blocks.COBBLED_DEEPSLATE)||original.is(Blocks.SMOOTH_BASALT);
         if(!rock && !clast)return original;
         int kind=MarinePocketFrame.facies(terrain,seed,x,z);
+        if(kind==1 && rock && region.atlanticHighlands() && sw>=vw && !AtlanticHighlands.staffa(seed,x,z,region.coastalSeaWeightAt(x,z),region.slopeAt(x,z),BiomeClimate.SEA_LEVEL))return Blocks.ANDESITE.defaultBlockState();
         if(kind==1 && rock)return (original.is(Blocks.BLACKSTONE)||original.is(Blocks.DEEPSLATE)
                  ? Blocks.SMOOTH_BASALT:Blocks.DEEPSLATE).defaultBlockState();
         if(kind==2 && (clast||rock))return original.is(Blocks.GRAVEL)

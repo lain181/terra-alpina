@@ -58,7 +58,7 @@ public final class LandscapeEcology {
       double grade=shape[0], crown=shape[1], wind=shape[2];
       if (sea > 0.14 && h < 76.0 + 4.0*wind && (grade > 0.13 || sea>0.45) && coastNearby(seed,terrain,region,x,z)) return Cover.SHORE;
       if (BiomeClimate.spawnLock(x,z) > 0.95) return Cover.LEGACY;
-      BiomeClimate.provinceWeights(seed,x,z,p);
+      terrain.vegetationProvinceWeights(region,x,z,h,p);
       double snow=climate.snowLine(x,z)+58.0*TerrainNoise.smooth(0.12,0.88,p[1]);
       // Preserve the established alpine summit/snowfield palette; do not make high summits into dark forest.
       if (h >= snow + 28.0 || (h>snow-3.0 && grade>1.0)) return Cover.SUMMIT;
@@ -77,7 +77,7 @@ public final class LandscapeEcology {
       double exposed=TerrainNoise.smooth(0.38,1.12,grade)+0.40*sea+0.12*wind-0.09*hollow;
       if (h>110.0 && grade>0.84 && exposed>0.85) return Cover.ROCK;
       if (high>0.78) return Cover.GROVE;
-      if (p[0]>.64 && floodplain<.42 && high<.55) return Cover.LEGACY; // rare birch/cherry/old-growth sites
+      if (p[0]>.64 && floodplain<.42 && high<.55 && BiomeClimate.alpineWeight(seed,x,z)>.64) return Cover.LEGACY; // rare birch/cherry/old-growth sites
       double patch = TerrainNoise.sample(seed+7241L,x,z,330.0);
       double wood=0.36*humidity+0.25*lee+0.16*hollow+0.29*floodplain
          +0.18*patch-0.52*sea-0.44*TerrainNoise.smooth(0.37,0.93,grade)-0.58*high;
@@ -86,6 +86,23 @@ public final class LandscapeEcology {
       double heath=.22+.45*p[1]+.09*p[0]+.18*sea+.14*exposed-.16*hollow;
       double volcanic=.04+.86*p[3]+.22*exposed-.22*floodplain-.13*humidity;
       double meadow=.20+.54*floodplain+.09*humidity-.10*grade-.12*high-.12*patch;
+      if(region.atlanticHighlands() && p[1]>.22 && p[1]>p[2] && p[1]>=p[3]) {
+         // Grass-rich low glens and drained upland turf occur within the same
+         // Scottish heath; do not turn gen20's boreal mountain stands to meadow.
+         double open=AtlanticHighlands.meadow(seed,x,z,h,grade,crown,snow);
+         double a=p[1]*open;
+         meadow+=.55*a;
+         heath-=.13*a;
+         // Only compete strongly on open moderate slopes, not a closed wooded glen.
+         if(wood>.40)meadow-=.25*a;
+         if(region.atlanticRelief() && region.atlanticReliefWeight(x,z)>.20) {
+            double stands=AtlanticReliefProfile.woodland(seed,x,z,h,grade,crown,snow,sea)*p[1];
+            forest+=.68*stands;
+            taiga+=.42*stands;
+            heath-=.16*stands;
+            meadow-=.17*stands;
+         }
+      }
       if (volcanic>=Math.max(Math.max(forest,taiga),Math.max(heath,meadow))) return Cover.VOLCANIC;
       if (meadow>=Math.max(Math.max(forest,taiga),heath)) return Cover.MEADOW;
       if (heath>=Math.max(forest,taiga)) return Cover.HEATH;

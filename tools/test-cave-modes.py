@@ -19,7 +19,12 @@ tag=json.loads((r/'data/minecraft/tags/worldgen/world_preset/normal.json').read_
 assert not tag.get('replace',False)
 for mode in ('off','vanilla','reduced'):
     name='alpine_caves_'+mode; q=json.loads((r/('data/terra_alpina/worldgen/world_preset/'+name+'.json')).read_text(encoding='utf8'))
-    assert q['dimensions'][key]['generator'].pop('cave_mode')==mode and q==ref
+    assert q['dimensions'][key]['generator'].pop('cave_mode')==mode
+    if mode=='off':
+        underground=q['dimensions'][key]['generator']['biome_source']['regions']['underground']
+        assert 'deep_dark' not in underground
+        underground['deep_dark']='minecraft:deep_dark'
+    assert q==ref
     assert 'terra_alpina:'+name in tag['values']
     for lang in ('en_us','ru_ru'):assert 'generator.terra_alpina.'+name in json.loads((r/('assets/terra_alpina/lang/'+lang+'.json')).read_text(encoding='utf8'))
 with tempfile.TemporaryDirectory() as work:

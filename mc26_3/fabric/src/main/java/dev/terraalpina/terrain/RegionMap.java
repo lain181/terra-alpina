@@ -18,8 +18,124 @@ public final class RegionMap {
    private final long detailSeed;
    private final boolean alpineDetail;
    private final boolean gradedShores;
+   private final MarineDepth marineDepth;
+   private final boolean[] marineSource;
+   private final float[] maritime;
+   private static final ThreadLocal<double[]> MARITIME_P=ThreadLocal.withInitial(()->new double[4]);
    private final int lowestLakeLevel;
    private final int highestLakeLevel;
+   private RegionMap headwaterBase;
+   private RegionMap alpineReliefBase;
+   private RegionMap atlanticReliefBase;
+   private AtlanticReliefProfile.Field atlanticField;
+   private AtlanticReliefProfile.RouteGuard atlanticRouteGuard;
+   private static final ThreadLocal<AtlanticDeltaCache> ATLANTIC_DELTAS=ThreadLocal.withInitial(AtlanticDeltaCache::new);
+   private static final class AtlanticDeltaCache {
+      static final int N=8192;
+      final long[] rid=new long[N],key=new long[N];
+      final double[] delta=new double[N];
+   }
+   public boolean atlanticRelief() { return atlanticReliefBase!=null; }
+   public double atlanticReliefWeight(double x,double z){return atlanticField==null?0:atlanticField.at(x,z);}
+
+   RegionMap withAtlanticReliefProfile() {
+      RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
+          alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
+      copy.atlanticHighlands=atlanticHighlands;
+      copy.headwaterBase=headwaterBase;
+      copy.headwaterOverlay=headwaterOverlay;
+      copy.alpineReliefBase=alpineReliefBase;
+      copy.atlanticReliefBase=this;
+      copy.atlanticField=new AtlanticReliefProfile.Field(detailSeed,originX,originZ,
+           originX+(width-1)*spacing,originZ+(width-1)*spacing);
+      if(headwaterOverlay!=null)copy.atlanticRouteGuard=new AtlanticReliefProfile.RouteGuard(headwaterOverlay);
+      return copy;
+   }
+
+   /** The old height/water source owns every existing stage and its entire
+    * dry bilinear support. Extra dry shaping only on the finished Gen23 base. */
+   private double atlanticDelta(double x,double z,double base) {
+      if(base<=116)return 0;
+      int ix=(int)x,iz=(int)z;
+      if(x==ix && z==iz) {
+          var cache=ATLANTIC_DELTAS.get();
+          int hash=ix*0x9e3779b9^Integer.rotateLeft(iz*0x85ebca6b,13);
+          int k=(hash^(hash>>>16))&(AtlanticDeltaCache.N-1);
+          long key=((long)ix<<32)|(iz&0xffffffffL);
+          if(cache.rid[k]==id && cache.key[k]==key)return cache.delta[k];
+          double delta=atlanticDeltaUncached(x,z,base);
+          cache.rid[k]=id;cache.key[k]=key;cache.delta[k]=delta;
+          return delta;
+      }
+      return atlanticDeltaUncached(x,z,base);
+   }
+
+   private double atlanticDeltaUncached(double x,double z,double base) {
+      if(base<=116)return 0;
+      double weight=atlanticReliefWeight(x,z);
+      if(weight<=.00001)return 0;
+      int ix=(int)Math.floor(x),iz=(int)Math.floor(z);
+      if(atlanticReliefBase.waterAt(ix,iz)>0)return 0;
+      double guard=dryShelfWeight(x,z);
+      if(guard<=0)return 0;
+      if(atlanticRouteGuard!=null)guard*=atlanticRouteGuard.at(ix,iz);
+      if(guard<=0)return 0;
+      double delta=AtlanticReliefProfile.correction(detailSeed,x,z,base,weight)*guard;
+      // Negative highland compression must not make a dry column spill into
+      // any inherited water stage immediately beside it.
+      if(delta<0) {
+          int w=Math.max(Math.max(atlanticReliefBase.waterAt(ix-1,iz),atlanticReliefBase.waterAt(ix+1,iz)),
+                         Math.max(atlanticReliefBase.waterAt(ix,iz-1),atlanticReliefBase.waterAt(ix,iz+1)));
+          if(w>0) return 0;
+      }
+      return delta;
+   }
+   private RegionMap lakeFlankBase;
+   private LakeFlankProfile.Field lakeFlankField;
+   RegionMap withLakeFlanks(LakeFlankProfile.Field field) {
+      RegionMap c=new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
+          alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
+      c.atlanticHighlands=atlanticHighlands;c.headwaterBase=headwaterBase;c.headwaterOverlay=headwaterOverlay;
+      c.alpineReliefBase=alpineReliefBase;c.atlanticReliefBase=atlanticReliefBase;
+      c.atlanticField=atlanticField;c.atlanticRouteGuard=atlanticRouteGuard;
+      c.lakeFlankBase=this;c.lakeFlankField=field;return c;
+   }
+   double lakeRasterHeight(int x,int z) { return baseHeightAt(x,z); }
+   private double lakeFlankDelta(double x,double z,double h) {
+      if(h<=BiomeClimate.SEA_LEVEL+2)return 0;
+      double delta=lakeFlankField.correction(x,z,h);if(delta>=0)return 0;
+      int ix=(int)Math.floor(x),iz=(int)Math.floor(z);
+      if(lakeFlankBase.waterAt(ix,iz)>0)return 0;
+      double guard=dryShelfWeight(x,z);
+      if(atlanticRouteGuard!=null)guard*=atlanticRouteGuard.at(ix,iz);
+      return delta*guard;
+   }
+   private boolean atlanticHighlands;
+   public boolean atlanticHighlands() { return atlanticHighlands; }
+   RegionMap withAtlanticHighlands() { atlanticHighlands=true;return this; }
+   private MountainHeadwaters.Overlay headwaterOverlay;
+
+   /** The finished inherited geography remains immutable and owns its exact
+    * detail, water support and waterfall graph. This view only changes the
+    * physical vertical scale presented to world generation. */
+   RegionMap withAlpineReliefProfile() {
+      RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
+          alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
+      copy.atlanticHighlands=atlanticHighlands;
+      copy.headwaterBase=headwaterBase;
+      copy.headwaterOverlay=headwaterOverlay;
+      copy.alpineReliefBase=this;
+      return copy;
+   }
+
+   RegionMap withHeadwaters(MountainHeadwaters.Overlay overlay) {
+      RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
+          alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
+      copy.atlanticHighlands=atlanticHighlands;
+      copy.headwaterBase=this;
+      copy.headwaterOverlay=overlay;
+      return copy;
+   }
 
    RegionMap(int var1, int var2, int var3, int var4, float[] var5, short[] var6) {
       this(var1, var2, var3, var4, var5, var6, 0L, false);
@@ -34,6 +150,17 @@ public final class RegionMap {
    }
 
    RegionMap(int var1, int var2, int var3, int var4, float[] var5, short[] var6, long var7, boolean var9, boolean var10, boolean var11) {
+      this(var1,var2,var3,var4,var5,var6,var7,var9,var10,var11,null,null);
+   }
+
+   RegionMap(int var1,int var2,int var3,int var4,float[] var5,short[] var6,long var7,
+             boolean var9,boolean var10,boolean var11,MarineDepth marineDepth,boolean[] marineSource) {
+      this(var1,var2,var3,var4,var5,var6,var7,var9,var10,var11,marineDepth,marineSource,null);
+   }
+
+   RegionMap(int var1,int var2,int var3,int var4,float[] var5,short[] var6,long var7,
+             boolean var9,boolean var10,boolean var11,MarineDepth marineDepth,boolean[] marineSource,float[] maritime) {
+      this.maritime=maritime;
       this.originX = var1;
       this.originZ = var2;
       this.spacing = var3;
@@ -46,6 +173,8 @@ public final class RegionMap {
       this.detailSeed = var7;
       this.alpineDetail = var9;
       this.gradedShores = var11;
+      this.marineDepth = marineDepth;
+      this.marineSource = marineSource;
       int var12 = Integer.MAX_VALUE;
       int var13 = 0;
       if (var10) {
@@ -62,6 +191,12 @@ public final class RegionMap {
    }
 
    private double baseHeightAt(double var1, double var3) {
+      if(lakeFlankBase!=null) {double h=lakeFlankBase.baseHeightAt(var1,var3);return h+lakeFlankDelta(var1,var3,h);}
+      if(atlanticReliefBase!=null) {
+         double h=atlanticReliefBase.baseHeightAt(var1,var3);
+         return h+atlanticDelta(var1,var3,h);
+      }
+      if(alpineReliefBase!=null)return AlpineReliefProfile.elevation(alpineReliefBase.baseHeightAt(var1,var3));
       double var5 = this.spacingShift >= 0 ? (var1 - this.originX) * this.invSpacing : (var1 - this.originX) / this.spacing;
       double var7 = this.spacingShift >= 0 ? (var3 - this.originZ) * this.invSpacing : (var3 - this.originZ) / this.spacing;
       int var9 = this.width - 2;
@@ -88,8 +223,42 @@ public final class RegionMap {
       out[2] = -(0.65*dx+0.76*dz) / Math.max(0.35,grade);
    }
 
+   /** Bilinear world-grid interpolation of the exact dry geography pass.
+    * Never transfers the climate of a wet support. */
+   public double maritimeMountainAt(double x,double z) {
+      if(maritime==null)return 0;
+      double px=(x-originX)/spacing,pz=(z-originZ)/spacing;
+      int ix=Math.clamp((long)Math.floor(px),0,width-2),iz=Math.clamp((long)Math.floor(pz),0,width-2);
+      double fx=Math.clamp(px-ix,0,1),fz=Math.clamp(pz-iz,0,1);
+      int k=iz*width+ix;
+      return TerrainNoise.lerp(TerrainNoise.lerp(maritime[k],maritime[k+1],fx),
+          TerrainNoise.lerp(maritime[k+width],maritime[k+width+1],fx),fz);
+   }
+
+   private double inlandProvince(int x,int z,int province,double legacy) {
+      if(maritime==null && !atlanticHighlands)return legacy;
+      double f=maritimeMountainAt(x,z);
+      boolean shift=atlanticHighlands && province!=2 && waterAt(x,z)==0;
+      if(f<=0 && !shift)return legacy;
+      double[] p=MARITIME_P.get();
+      BiomeClimate.provinceWeights(detailSeed,x,z,p);
+      if(f>0)MaritimeMountains.ecology(detailSeed,x,z,f,p);
+      if(shift) AtlanticHighlands.ecology(detailSeed,x,z,p);
+      return p[province];
+   }
+
+   /** Legacy decorated-waterfall eligibility retained even in a converted habitat. */
+   public double scottishWeightBeforeAtlanticAt(int x,int z) {
+      double f=maritimeMountainAt(x,z);
+      if(f<=0)return BiomeClimate.scottishWeight(detailSeed,x,z);
+      double[] p=MARITIME_P.get();
+      BiomeClimate.provinceWeights(detailSeed,x,z,p);
+      MaritimeMountains.ecology(detailSeed,x,z,f,p);
+      return p[1];
+   }
+
    public double scottishWeightAt(int var1, int var2) {
-      return BiomeClimate.scottishWeight(this.detailSeed, var1, var2);
+      return inlandProvince(var1,var2,1,BiomeClimate.scottishWeight(this.detailSeed, var1, var2));
    }
 
    public double coastalSeaWeightAt(int var1, int var2) {
@@ -97,15 +266,61 @@ public final class RegionMap {
    }
 
    public double borealPlainWeightAt(int var1, int var2) {
-      return BiomeClimate.borealPlainWeight(this.detailSeed, var1, var2);
+      return inlandProvince(var1,var2,2,BiomeClimate.borealPlainWeight(this.detailSeed, var1, var2));
    }
 
    public double volcanicWeightAt(int var1, int var2) {
-      return BiomeClimate.volcanicHighlandWeight(this.detailSeed, var1, var2);
+      return inlandProvince(var1,var2,3,BiomeClimate.volcanicHighlandWeight(this.detailSeed, var1, var2));
+   }
+
+   // True only when the four ORIGINAL lattice corners were filled by the sea,
+   // not inherited lake/river hydrology, and the full bilinear cell was deep.
+   // Post-hydrology overlay must never feed its own connectivity check.
+   boolean deepMarineCell(double x,double z) {
+      return marineCell(x,z,BiomeClimate.SEA_LEVEL-9);
+   }
+
+   boolean marinePassageCell(double x,double z) {
+      return marineCell(x,z,BiomeClimate.SEA_LEVEL-1.0f);
+   }
+
+   private boolean marineCell(double x,double z,float ceiling) {
+      if(marineSource==null)return false;
+      int ix=(int)Math.floor((x-originX)/spacing),iz=(int)Math.floor((z-originZ)/spacing);
+      if(ix<0||iz<0||ix>=width-1||iz>=width-1)return false;
+      int at=iz*width+ix;
+      return marineNode(at,ceiling)&&marineNode(at+1,ceiling)&&marineNode(at+width,ceiling)&&marineNode(at+width+1,ceiling);
+   }
+
+   private boolean marineNode(int at,float ceiling) {
+      return marineSource[at] && height[at]<=ceiling && water[at]==BiomeClimate.SEA_LEVEL;
+   }
+
+   /** A gen18 submerged shelf connected to a verified open-water sounding. */
+   public boolean marineHabitatAt(int x,int z) {
+      return deepMarineCell(x,z) && marineDepth!=null && marineDepth.habitat(x,z);
    }
 
    public double heightAt(double var1, double var3) {
+      if(lakeFlankBase!=null) {double h=lakeFlankBase.heightAt(var1,var3);return h+lakeFlankDelta(var1,var3,h);}
+      if(atlanticReliefBase!=null) {
+         double inherited=atlanticReliefBase.heightAt(var1,var3);
+         if(inherited<=115)return inherited;
+         return inherited+atlanticDelta(var1,var3,atlanticReliefBase.baseHeightAt(var1,var3));
+      }
+      if(alpineReliefBase!=null) {
+         double inherited=alpineReliefBase.heightAt(var1,var3);
+         int level=alpineReliefBase.waterAt((int)Math.floor(var1),(int)Math.floor(var3));
+         return AlpineReliefProfile.ground(inherited,level);
+      }
+      if(headwaterOverlay!=null) {
+         var column=headwaterOverlay.get((int)Math.floor(var1),(int)Math.floor(var3));
+         return column==null ? headwaterBase.heightAt(var1,var3) : column.height();
+      }
       double var5 = this.baseHeightAt(var1, var3);
+      if(this.marineDepth!=null && var5<=BiomeClimate.SEA_LEVEL-9 && this.deepMarineCell(var1,var3)) {
+         return this.marineDepth.floor(var1,var3,var5);
+      }
       if (this.alpineDetail && !(var5 <= 84.0)) {
          return this.heightAtDetailed(var1, var3, var5);
       } else if (!(var5 < this.lowestLakeLevel - 1) && !(var5 >= this.highestLakeLevel)) {
@@ -273,6 +488,13 @@ public final class RegionMap {
    }
 
    public double detailAt(int var1, int var2) {
+      if(lakeFlankBase!=null)return lakeFlankBase.detailAt(var1,var2);
+      if(atlanticReliefBase!=null)return atlanticReliefBase.detailAt(var1,var2);
+      if(alpineReliefBase!=null) {
+         double base=alpineReliefBase.baseHeightAt(var1,var2);
+         double detail=alpineReliefBase.detailAt(var1,var2);
+         return AlpineReliefProfile.elevation(base+detail)-AlpineReliefProfile.elevation(base);
+      }
       double var3 = this.baseHeightAt(var1, var2);
       if (this.alpineDetail && !(var3 <= 84.0)) {
          return this.heightAtDetailed(var1, var2, var3) - var3;
@@ -300,6 +522,12 @@ public final class RegionMap {
    }
 
    public int waterAt(int var1, int var2) {
+      if(lakeFlankBase!=null)return lakeFlankBase.waterAt(var1,var2);
+      if(alpineReliefBase!=null)return AlpineReliefProfile.stage(alpineReliefBase.waterAt(var1,var2));
+      if(headwaterOverlay!=null) {
+         var column=headwaterOverlay.get(var1,var2);
+         return column==null || column.water()==0 ? headwaterBase.waterAt(var1,var2) : column.water();
+      }
       int var3 = this.width - 2;
       int var4 = this.spacingShift >= 0
          ? Math.clamp((long)(var1 - this.originX >> this.spacingShift), 0, var3)
@@ -311,8 +539,38 @@ public final class RegionMap {
       return Math.max(Math.max(this.water[var6], this.water[var6 + 1]), Math.max(this.water[var6 + this.width], this.water[var6 + this.width + 1]));
    }
 
+   /** True only for actual new channel columns, not old water or dry banks. */
+   public boolean headwaterChannelAt(int x,int z) {
+      if(headwaterOverlay==null)return false;
+      var c=headwaterOverlay.get(x,z);
+      return c!=null&&c.water()>0;
+   }
+
+   /** Protect the new carved banks and any nearby water from unrelated cliff springs. */
+   public boolean headwaterVicinityAt(int x,int z,int radius) {
+      if(headwaterOverlay==null)return false;
+      for(int dz=-radius;dz<=radius;dz++)for(int dx=-radius;dx<=radius;dx++)
+         if(headwaterOverlay.get(x+dx,z+dz)!=null)return true;
+      return false;
+   }
+
+   /** Schedule normal Minecraft fluid flow only across downward cascade lips. */
+   public boolean headwaterLipAt(int x,int z) {
+      // An old >=2-block downhill lip remains >=1 block after the monotone
+      // transfer, so keep its original fluid tick at the new integer stage.
+      if(alpineReliefBase!=null)return alpineReliefBase.headwaterLipAt(x,z);
+      if(!headwaterChannelAt(x,z))return false;
+      int stage=waterAt(x,z);
+      for(int d=0;d<4;d++){
+         int nx=x+(d==0?1:d==1?-1:0),nz=z+(d==2?1:d==3?-1:0);
+         int next=waterAt(nx,nz);
+         if(next>Math.floor(heightAt(nx,nz))&&stage-next>=2)return true;
+      }
+      return false;
+   }
+
    public int shoreLevelAt(int var1, int var2) {
-      if (this.gradedShores && this.highestLakeLevel == 0) {
+      if (this.gradedShores && this.highestLakeLevel == 0 && headwaterOverlay==null) {
          return 0;
       } else {
          int var3 = this.floodedLevelAt(var1 + 5, var2);
