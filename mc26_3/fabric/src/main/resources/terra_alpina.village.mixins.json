@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "dev.terraalpina.mixin",
+  "mixins": [
+    "FeaturePoolElementMixin",
+    "SinglePoolElementMixin",
+    "DeferredRingsMixin",
+    "DeferredRingLocateMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,9 +1,14 @@
 package dev.terraalpina.minecraft;
 
+import dev.terraalpina.minecraft.tree.WoodlandTreeKeys;
 import dev.terraalpina.terrain.BiomeClimate;
+import dev.terraalpina.terrain.AtlanticHighlands;
+import dev.terraalpina.terrain.AtlanticReliefProfile;
 import dev.terraalpina.terrain.ClimateEngine;
+import dev.terraalpina.terrain.OrographicClimate;
 import dev.terraalpina.terrain.RegionMap;
 import dev.terraalpina.terrain.TerrainNoise;
+import dev.terraalpina.terrain.TreelineEcology;
 import dev.terraalpina.terrain.WorldHeightField;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -64,10 +69,11 @@ final class ScottishVegetation {
       List<BoundingBox> buildings
    ) {
       long seed = world.seed();
-      plantHighlandTrees(level, pos, gen, world.climate(), seed, region, buildings);
-      plantHighlandShrubsAndBoulders(level, pos, seed, region, buildings);
+      boolean ecosystems = world.terrain().ecosystems();
+      plantHighlandTrees(level, pos, gen, world.climate(), seed, region, buildings, ecosystems, world.terrain().generation());
+      plantHighlandShrubsAndBoulders(level, pos, world.climate(), seed, region, buildings, ecosystems);
       plantBasaltColumnsAndWaterfalls(level, pos, seed, region, buildings);
-      plantUndergrowthAndSnow(level, pos, world.climate(), seed, region, buildings);
+      plantUndergrowthAndSnow(level, pos, world.climate(), seed, region, buildings, ecosystems);
       plantGrandGeyserComplexes(level, pos, seed, region, buildings);
       plantLakeGeyserIslets(level, pos, seed, region, buildings);
       plantTerracedHotSprings(level, pos, seed, region, buildings);
@@ -80,7 +86,9 @@ final class ScottishVegetation {
       ClimateEngine climate,
       long seed,
       RegionMap region,
-      List<BoundingBox> buildings
+      List<BoundingBox> buildings,
+      boolean ecosystems,
+      int generation
    ) {
       int cell = 8;
       int cx0 = Math.floorDiv(pos.getMinBlockX(), cell);
@@ -125,7 +133,8 @@ final class ScottishVegetation {
                   if (level.ensureCanWrite(base) && isHighlandSoil(level.getBlockState(mpos.set(x, y - 1, z)))) {
                      double pick = TerrainNoise.unit(TerrainNoise.hash(h, 2L, 0L));
                      ResourceKey<Feature> treeKey = pick < 0.34 ? TOWER_SPRUCE : (pick < 0.64 ? YOUNG_SPRUCE : (pick < 0.86 ? WINDSWEPT_CONIFER : ALPINE_SPRUCE));
-                     Feature f = level.registryAccess().lookupOrThrow(Registries.FEATURE).getOrThrow(treeKey).value();
+                     Feature f = level.registryAccess().lookupOrThrow(Registries.FEATURE)
+                        .getOrThrow(WoodlandTreeKeys.forGeneration(treeKey, generation)).value();
                      f.place(level, gen, RandomSource.create(h), base);
                   }
                } else if (basin >= 0.28 && basin <= 0.64 && y >= 80 && y <= 93 && slope < 0.38
@@ -149,7 +158,7 @@ final class ScottishVegetation {
             // Zone A: Rocky transitional forest on the Alpine <-> Scotland border (sw ~ 0.08..0.68)
             double transForest = TerrainNoise.smooth(0.08, 0.30, sw) * (1.0 - TerrainNoise.smooth(0.50, 0.68, sw));
             double transElevFade = 1.0 - TerrainNoise.smooth(snowLine - 58.0, snowLine - 18.0, y);
-            double transSlopeFade = slope > 0.52 ? 0.50 : 1.0;
+            double transSlopeFade = 1.0 - 0.55 * TerrainNoise.smooth(0.36, 0.67, slope);
             double transProb = transForest * transElevFade * transSlopeFade * (0.20 + 0.48 * TerrainNoise.smooth(-0.22, 0.36, grovePatch));
 
             // Zone B: Open deep Scottish rocky plains/moorlands with rare sheltered low-glen/loch trees (sw >= 0.60)
@@ -159,22 +168,57 @@ final class ScottishVegetation {
             double shoreBonus = (shoreLvl > BiomeClimate.SEA_LEVEL && y <= shoreLvl + 8) ? 0.035 : 0.0;
             double deepProb = deepHighland * deepElevFade * (0.002 + 0.045 * TerrainNoise.smooth(0.45, 0.78, grovePatch) + shoreBonus);
 
+            double sheltered = BiomeClimate.glenWoodland(seed, x, z, y, slope, snowLine);
+            deepProb += 0.38 * deepHighland * sheltered;
             double seaW = region.coastalSeaWeightAt(x, z);
             if (seaW > 0.12 && seaW <= 0.50) {
                deepProb = 0.0;
             }
 
             double treeProb = transProb + deepProb;
+            double atlasStand=0;
+            if(region.atlanticRelief() && sw>.25 && vw<.28 && region.atlanticReliefWeight(x,z)>.20
+                   && (shoreLvl==0 || y>shoreLvl+8) && !region.headwaterVicinityAt(x,z,2)) {
+                atlasStand=AtlanticReliefProfile.woodland(seed,x,z,y,slope,region.curvatureAt(x,z),snowLine,seaW);
+                treeProb=Math.max(treeProb,.62*atlasStand*TerrainNoise.smooth(.25,.68,sw));
+            }
+            TreelineEcology.Profile belt = null;
+            boolean inland = seaW <= 0.12 && (shoreLvl == 0 || y > shoreLvl + 8);
+            if (ecosystems && inland && y > snowLine - 170.0) {
+               double localSnow = groundSnowLine(region, seed, x, z, snowLine);
+               belt = TreelineEcology.sample(seed, x, z, y, region, localSnow);
+               treeProb *= belt.treeDensity();
+               // Soft groups of small trees in lee and glen openings; old exposed moors remain open.
+               double brokenPatch = TerrainNoise.smooth(0.0, 0.44, grovePatch)
+                  * (1.0 - TerrainNoise.smooth(0.34, 0.64, slope)) * (1.0 - 0.77 * belt.exposure());
+               treeProb += 0.16 * belt.brokenStand() * brokenPatch * TerrainNoise.smooth(0.10, 0.56, sw);
+            }
             boolean skerryPine = false;
             if (seaW > 0.50) {
-               if (y >= 67 && y <= 84 && slope < 0.42) {
+               if(region.atlanticRelief() && atlasStand>.07 && y>=82 && y<=136 && slope<.49
+                       && (shoreLvl==0 || y>shoreLvl+8)){
+                  treeProb=.32*atlasStand;
+                  skerryPine=true;
+               } else if (y >= 67 && y <= 84 && slope < 0.42) {
                   treeProb = 0.028;
                   skerryPine = true;
                } else {
                   treeProb = 0.0;
                }
             }
-            if (treeProb <= 0.0005 || TerrainNoise.unit(TerrainNoise.hash(h, 1L, 0L)) >= treeProb) {
+            double regularRoll = TerrainNoise.unit(TerrainNoise.hash(h, 1L, 0L));
+            boolean regularTree = treeProb > 0.0005 && regularRoll < treeProb;
+            boolean shelfTree = false;
+            if (!regularTree && region.gradedShores() && y > 105 && sw >= 0.60 && seaW <= 0.12 && slope <= 0.48) {
+               double shelfRoll = TerrainNoise.unit(TerrainNoise.hash(h, 37L, 0L));
+               if (shelfRoll < 0.25) {
+                  double localSnow = snowLine - Math.clamp(-region.curvatureAt(x, z) * 28.0 - region.detailAt(x, z) * 6.0, -44.0, 82.0)
+                     + region.aspectAt(x, z) * 22.0 + 7.0 * TerrainNoise.sample(seed + 617L, x, z, 37.0);
+                  double shelfChance = MountainShelf.treeChance(region, climate, seed, x, z, y - 1, slope, localSnow);
+                  shelfTree = shelfRoll < shelfChance * (belt == null ? 1.0 : belt.treeDensity());
+               }
+            }
+            if (!regularTree && !shelfTree) {
                continue;
             }
 
@@ -183,13 +227,17 @@ final class ScottishVegetation {
                continue;
             }
             BlockState soil = level.getBlockState(mpos.set(x, y - 1, z));
-            if (!isHighlandSoil(soil)) {
+            if (!isHighlandSoil(soil) || (shelfTree && !shelfRooted(level, mpos, x, y, z))) {
                continue;
             }
 
             double pick = TerrainNoise.unit(TerrainNoise.hash(h, 2L, 0L));
             ResourceKey<Feature> treeKey;
-            if (skerryPine) {
+            if (belt != null && TerrainNoise.unit(TerrainNoise.hash(h, 1863L, 0L)) < belt.stunted()) {
+               treeKey = pick < 0.58 ? YOUNG_SPRUCE : WINDSWEPT_CONIFER;
+            } else if (shelfTree) {
+               treeKey = pick < 0.65 ? YOUNG_SPRUCE : RIDGE_PINE;
+            } else if (skerryPine) {
                treeKey = pick < 0.55 ? WINDSWEPT_CONIFER : RIDGE_PINE;
             } else if (transProb > deepProb) {
                // Boreal rocky transition forest: dark spruces & rugged pines
@@ -225,18 +273,43 @@ final class ScottishVegetation {
                else treeKey = YOUNG_SPRUCE;
             }
 
-            Feature f = level.registryAccess().lookupOrThrow(Registries.FEATURE).getOrThrow(treeKey).value();
+            Feature f = level.registryAccess().lookupOrThrow(Registries.FEATURE)
+               .getOrThrow(WoodlandTreeKeys.forGeneration(treeKey, generation)).value();
             f.place(level, gen, RandomSource.create(h), base);
          }
       }
    }
 
+   private static boolean shelfRooted(WorldGenLevel level, MutableBlockPos probe, int x, int y, int z) {
+      // Root depth must exist in the actual, possibly already carved chunk.
+      if (!rootSoil(level.getBlockState(probe.set(x, y - 2, z))) || !rootSoil(level.getBlockState(probe.set(x, y - 3, z)))) {
+         return false;
+      }
+      for (int dy = 0; dy < 6; dy++) {
+         BlockState space = level.getBlockState(probe.set(x, y + dy, z));
+         if (!space.getFluidState().isEmpty() || (!space.isAir() && !space.canBeReplaced())) return false;
+      }
+      // Keep the sheltered lee from being inside the upslope rock wall.
+      for (Direction side : Direction.Plane.HORIZONTAL) {
+         BlockState space = level.getBlockState(probe.set(x + 2 * side.getStepX(), y + 4, z + 2 * side.getStepZ()));
+         if (!space.getFluidState().isEmpty() || (!space.isAir() && !space.canBeReplaced())) return false;
+      }
+      return true;
+   }
+
+   private static boolean rootSoil(BlockState state) {
+      return state.is(Blocks.DIRT) || state.is(Blocks.ROOTED_DIRT) || state.is(Blocks.COARSE_DIRT)
+         || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.PODZOL);
+   }
+
    private static void plantHighlandShrubsAndBoulders(
       WorldGenLevel level,
       ChunkPos pos,
+      ClimateEngine climate,
       long seed,
       RegionMap region,
-      List<BoundingBox> buildings
+      List<BoundingBox> buildings,
+      boolean ecosystems
    ) {
       int cell = 9;
       int cx0 = Math.floorDiv(pos.getMinBlockX(), cell);
@@ -294,6 +367,12 @@ final class ScottishVegetation {
                      }
                   }
                }
+            } else if (ecosystems && !nearShoreOrTalus && (shore == 0 || y > shore + 8)
+               && slope < 0.48 && region.coastalSeaWeightAt(x, z) <= 0.12
+               && region.volcanicWeightAt(x, z) < 0.25
+               && !nearBuilding(buildings, x, y, z, 5, 24)
+               && tryMontaneScrub(level, pos, climate, seed, region, x, y, z, sw, h)) {
+               continue;
             } else if (slope < 0.62 && y < 142 && u >= boulderProb && u < boulderProb + 0.06 * sw) {
                // Low windswept green/heather shrub in sheltered lower glens
                mpos.set(x, y - 1, z);
@@ -322,6 +401,101 @@ final class ScottishVegetation {
       }
    }
 
+   private static double groundSnowLine(RegionMap region, long seed, int x, int z, double snowLine) {
+      return groundSnowLine(snowLine, region.curvatureAt(x, z), region.aspectAt(x, z),
+         region.detailAt(x, z), TerrainNoise.sample(seed + 617L, x, z, 37.0));
+   }
+
+   private static double groundSnowLine(double snowLine, double curvature, double aspect, double detail, double noise) {
+      return snowLine - Math.clamp(-curvature * 28.0 - detail * 6.0, -44.0, 82.0) + aspect * 22.0 + 7.0 * noise;
+   }
+
+   private static boolean tryMontaneScrub(
+      WorldGenLevel level, ChunkPos chunk, ClimateEngine climate, long seed, RegionMap region,
+      int x, int y, int z, double scottish, long hash
+   ) {
+      double snowLine = ScottishSurface.effectiveSnowLine(climate, x, z, scottish);
+      if (y <= snowLine - 150.0 || y >= snowLine + 14.0) return false;
+      double localSnow = groundSnowLine(region, seed, x, z, snowLine);
+      if (y >= localSnow - 19.0) return false;
+      TreelineEcology.Profile belt = TreelineEcology.sample(seed, x, z, y, region, localSnow);
+      // A low closed patch is not repeated as regularly spaced shrubs under tall crowns.
+      double probability = belt.scrub() * (1.0 - belt.treeDensity()) * 0.60
+         * TerrainNoise.smooth(0.30, 0.60, scottish);
+      if (TerrainNoise.unit(TerrainNoise.hash(hash, 1867L, 0L)) >= probability) return false;
+
+      BlockPos base = new BlockPos(x, y, z);
+      if (!scrubSpace(level, chunk, base) || !isHighlandSoil(level.getBlockState(base.below()))) return false;
+      // Bent stems and low tufts trail with the same prevailing flow as the tree-line profile.
+      double windX = OrographicClimate.windX(seed, x, z), windZ = OrographicClimate.windZ(seed, x, z);
+      Direction alongX = windX >= 0.0 ? Direction.EAST : Direction.WEST;
+      Direction alongZ = windZ >= 0.0 ? Direction.SOUTH : Direction.NORTH;
+      double xBias = Math.abs(windX) / (Math.abs(windX) + Math.abs(windZ));
+      Direction lean = TerrainNoise.unit(TerrainNoise.hash(hash, 1883L, 0L)) < xBias ? alongX : alongZ;
+      boolean dwarfBirch = TerrainNoise.unit(TerrainNoise.hash(hash, 1869L, 0L)) < belt.moisture();
+      Block log = dwarfBirch ? Blocks.BIRCH_LOG : Blocks.SPRUCE_LOG;
+      Block leaf = dwarfBirch ? Blocks.BIRCH_LEAVES : Blocks.SPRUCE_LEAVES;
+      BlockState root = log.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
+      BlockState tuft = leaf.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
+      BlockPos shoulder = base.above();
+      BlockPos branch = shoulder.relative(lean);
+      if (!scrubSpace(level, chunk, branch)) {
+         lean = lean == alongX ? alongZ : alongX;
+         branch = shoulder.relative(lean);
+      }
+      BlockPos crown = branch.above();
+      if (!scrubSpace(level, chunk, shoulder) || !scrubSpace(level, chunk, branch) || !scrubSpace(level, chunk, crown)) {
+         // Small one-stem form at a cliff wall or chunk edge; never leave a leaf blob without a stem.
+         if (!scrubSpace(level, chunk, shoulder)) return false;
+         level.setBlock(base, root, 2);
+         level.setBlock(shoulder, tuft, 2);
+         return true;
+      }
+      level.setBlock(base, root, 2);
+      level.setBlock(shoulder, root, 2);
+      level.setBlock(branch, root.setValue(RotatedPillarBlock.AXIS, lean.getAxis()), 2);
+      level.setBlock(crown, tuft, 2);
+      BlockPos wing = branch.relative((hash & 4L) == 0L ? lean.getClockWise() : lean.getCounterClockWise());
+      if (scrubSpace(level, chunk, wing)) level.setBlock(wing, tuft, 2);
+      BlockPos tip = branch.relative(lean);
+      if (!dwarfBirch && scrubSpace(level, chunk, tip)) level.setBlock(tip, tuft, 2);
+      return true;
+   }
+
+   private static boolean scrubSpace(WorldGenLevel level, ChunkPos chunk, BlockPos p) {
+      // The anchor owns its entire shrub. This never introduces a cross-chunk vegetation write.
+      if (p.getX() < chunk.getMinBlockX() || p.getX() > chunk.getMaxBlockX()
+         || p.getZ() < chunk.getMinBlockZ() || p.getZ() > chunk.getMaxBlockZ() || !level.ensureCanWrite(p)) return false;
+      return level.getBlockState(p).isAir();
+   }
+
+   private static void placeMontaneGroundcover(
+      WorldGenLevel level, BlockPos at, BlockState soil, TreelineEcology.Profile belt, double roll, double choice
+   ) {
+      // Coherent heath/open meadow mosaics, damp fern pockets and exposed fellfield rather than
+      // lower-valley tall plants everywhere. Leave space between tufts as the snowline approaches.
+      double meadow = belt.meadow();
+      double heath = belt.heath();
+      double green = 0.10 + 0.34 * meadow + 0.10 * heath;
+      double fern = belt.moisture() * (1.0 - belt.exposure()) * (soil.is(Blocks.MOSS_BLOCK) ? 0.28 : 0.16);
+      double shrubby = 0.19 * heath * (1.0 - 0.58 * belt.exposure());
+      double color = 0.025 * meadow * (1.0 - 0.45 * belt.exposure());
+      BlockState plant;
+      if (roll < fern) {
+         plant = Blocks.FERN.defaultBlockState();
+      } else if (roll < fern + shrubby) {
+         plant = choice < 0.60 ? Blocks.BUSH.defaultBlockState()
+            : Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 1);
+      } else if (roll < fern + shrubby + color) {
+         plant = (choice < 0.55 ? Blocks.OXEYE_DAISY : Blocks.CORNFLOWER).defaultBlockState();
+      } else if (roll < fern + shrubby + color + green) {
+         plant = (choice < 0.34 + 0.38 * belt.exposure() ? Blocks.SHORT_DRY_GRASS : Blocks.SHORT_GRASS).defaultBlockState();
+      } else {
+         return;
+      }
+      if (plant.canSurvive(level, at)) level.setBlock(at, plant, 2);
+   }
+
    private static void plantBasaltColumnsAndWaterfalls(
       WorldGenLevel level,
       ChunkPos pos,
@@ -331,7 +505,7 @@ final class ScottishVegetation {
    ) {
       int midX = pos.getMinBlockX() + 8;
       int midZ = pos.getMinBlockZ() + 8;
-      double sw = region.scottishWeightAt(midX, midZ);
+      double sw = region.atlanticHighlands() ? region.scottishWeightBeforeAtlanticAt(midX,midZ) : region.scottishWeightAt(midX, midZ);
       if (sw < 0.50) {
          return;
       }
@@ -346,6 +520,7 @@ final class ScottishVegetation {
          int shore = region.shoreLevelAt(bx, bz);
          double slope = region.slopeAt(bx, bz);
          if (slope > 0.82 && ((shore > 0 && by >= shore - 1 && by <= shore + 14) || slope > 1.18)
+            && (!region.atlanticHighlands() || (region.waterAt(bx,bz)<=by && AtlanticHighlands.staffa(seed,bx,bz,region.coastalSeaWeightAt(bx,bz),slope,shore)))
             && !nearBuilding(buildings, bx, by, bz, 5, 20)) {
             BlockState basalt = Blocks.BASALT.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
             BlockState smooth = Blocks.SMOOTH_BASALT.defaultBlockState();
@@ -354,6 +529,7 @@ final class ScottishVegetation {
                for (int dx = -1; dx <= 1; dx++) {
                   int colX = bx + dx;
                   int colZ = bz + dz;
+                  if(region.headwaterVicinityAt(colX,colZ,1))continue;
                   int colBase = SurfaceGenerator.rockTop(region, colX, colZ);
                   if (Math.abs(colBase - by) <= 4) {
                      int colTop = 2 + (int)Long.remainderUnsigned(TerrainNoise.hash(h, dx + 11L, dz + 11L), 5L);
@@ -370,17 +546,19 @@ final class ScottishVegetation {
          }
       }
 
-      // Wide 3-block multi-stream Highland cliff waterfalls (Dynjandi / Godafoss / Glencoe)
+      // Local rock ledges with a feeder above them. Do not seed water on arbitrary dry cliff faces.
       if (u >= 0.34 && u < 0.48) {
          int wx = pos.getMinBlockX() + 3 + (int)Long.remainderUnsigned(h >>> 4, 10L);
          int wz = pos.getMinBlockZ() + 3 + (int)Long.remainderUnsigned(h >>> 12, 10L);
          int wy = SurfaceGenerator.rockTop(region, wx, wz);
-         if (wy >= 95 && wy <= 205 && region.slopeAt(wx, wz) > 1.10 && region.waterAt(wx, wz) <= wy) {
+         if (!region.headwaterVicinityAt(wx,wz,7) && wy >= 74 && wy <= 225 && region.slopeAt(wx, wz) > 0.9 && region.waterAt(wx, wz) <= wy
+            && !nearBuilding(buildings, wx, wy, wz, 6, 20)) {
             BlockPos lip = new BlockPos(wx, wy, wz);
             if (level.ensureCanWrite(lip)) {
                for (Direction d : Direction.Plane.HORIZONTAL) {
                   BlockPos front = lip.relative(d);
-                  if (level.ensureCanWrite(front) && level.getBlockState(front).isAir() && level.getBlockState(front.below()).isAir()) {
+                  if (hasFallFeeder(region, seed, wx, wz, wy, d)
+                     && level.ensureCanWrite(front) && level.getBlockState(front).isAir() && level.getBlockState(front.below()).isAir()) {
                      level.setBlock(lip, Blocks.WATER.defaultBlockState(), 2);
                      level.scheduleTick(lip, Blocks.WATER, 1);
                      Direction perp = d.getClockWise();
@@ -400,6 +578,22 @@ final class ScottishVegetation {
             }
          }
       }
+   }
+
+   private static boolean hasFallFeeder(RegionMap region, long seed, int x, int z, int y, Direction out) {
+      int dx = out.getStepX(), dz = out.getStepZ();
+      // Water must have somewhere lower to go, not just a one-block gap in vegetation.
+      if (region.heightAt(x + 4 * dx, z + 4 * dz) > y - 2.5) return false;
+      int ux = x - 5 * dx, uz = z - 5 * dz;
+      double upstream = region.heightAt(ux, uz);
+      if (upstream < y - 2.0) return false;
+      int water = region.waterAt(ux, uz);
+      if (water > upstream && water >= y - 1) return true;
+      // A moist concave hollow can feed a spring even when an 8-block water grid misses it.
+      double banks = 0.5 * (region.heightAt(ux - 4 * dz, uz + 4 * dx)
+         + region.heightAt(ux + 4 * dz, uz - 4 * dx));
+      return banks - upstream > 0.30 && upstream < y + 7.0
+         && BiomeClimate.moisture(seed, ux, uz) > -0.10;
    }
 
    private static void placeDeadThermalSnag(WorldGenLevel level, BlockPos base, long h) {
@@ -1126,7 +1320,8 @@ final class ScottishVegetation {
       ClimateEngine climate,
       long seed,
       RegionMap region,
-      List<BoundingBox> buildings
+      List<BoundingBox> buildings,
+      boolean ecosystems
    ) {
       MutableBlockPos mpos = new MutableBlockPos();
       MutableBlockPos belowPos = new MutableBlockPos();
@@ -1166,7 +1361,7 @@ final class ScottishVegetation {
             double aspect = region.aspectAt(x, z);
             double detail = region.detailAt(x, z);
             double n1 = TerrainNoise.sample(seed + 617L, x, z, 37.0);
-            double localSnow = snowLine - Math.clamp(-curv * 28.0 - detail * 6.0, -44.0, 82.0) + aspect * 22.0 + 7.0 * n1;
+            double localSnow = groundSnowLine(snowLine, curv, aspect, detail, n1);
             if (y >= localSnow - 18.0 && y <= localSnow + 8.0 && region.slopeAt(x, z) < 1.3 && isSnowHoldable(floor)) {
                double fade = TerrainNoise.smooth(localSnow - 18.0, localSnow + 1.0, y);
                double chance = fade * (curv < 0.0 ? 0.94 : 0.72);
@@ -1181,6 +1376,28 @@ final class ScottishVegetation {
             }
 
             if (y >= localSnow - 1.0 || !isHighlandSoil(floor)) {
+               continue;
+            }
+
+            if (ecosystems && sw >= 0.38 && vw < 0.25 && y > localSnow - 164.0
+               && region.coastalSeaWeightAt(x, z) <= 0.12 && region.slopeAt(x, z) < 0.65) {
+               int ecotoneShore = region.shoreLevelAt(x, z);
+               if (ecotoneShore == 0 || rock > ecotoneShore + 8) {
+                  TreelineEcology.Profile belt = TreelineEcology.sample(seed, x, z, y, region, localSnow);
+                  if (TerrainNoise.unit(TerrainNoise.hash(h, 1871L, 0L)) < belt.groundMix()) {
+                     placeMontaneGroundcover(level, mpos, floor, belt, u, v);
+                     continue;
+                  }
+               }
+            }
+
+            // Scotland's rough grass glens and low heather moors: the same
+            // spatial patch field controls the turf and plant community.
+            int atlanticShore = region.atlanticHighlands() ? region.shoreLevelAt(x,z) : 0;
+            if (region.atlanticHighlands() && sw>=.34 && sw>vw && y<localSnow-34
+                  && region.slopeAt(x,z)<.69 && (atlanticShore==0 || rock>atlanticShore+6)
+                  && !region.headwaterVicinityAt(x,z,1)) {
+               placeAtlanticGroundcover(level,mpos,abovePos,seed,region,x,y,z,floor,localSnow,u,v);
                continue;
             }
 
@@ -1310,6 +1527,41 @@ final class ScottishVegetation {
             }
          }
       }
+   }
+
+   /** Low plants use stable subpatches rather than a blanket of pink/lilac
+    * towers. Heather-like allium clusters, grasses and damp ferns vary together. */
+   private static void placeAtlanticGroundcover(WorldGenLevel level,MutableBlockPos at,MutableBlockPos above,
+         long seed,RegionMap region,int x,int y,int z,BlockState floor,double snow,double u,double v) {
+      double curvature=region.curvatureAt(x,z);
+      double meadow=AtlanticHighlands.meadow(seed,x,z,y,region.slopeAt(x,z),curvature,snow);
+      double heath=ScottishSurface.moorWeight(seed,x,z,y)*(1-.70*meadow);
+      double flowers=TerrainNoise.smooth(.06,.48,.68*TerrainNoise.sample(seed+80840L,x,z,44)
+                       +.32*TerrainNoise.sample(seed+80841L,x,z,13));
+      double heather=flowers*(.035+.15*heath);
+      double damp=TerrainNoise.smooth(-.05,.40,-curvature*.65+.16*TerrainNoise.sample(seed+80842L,x,z,27));
+      if (floor.is(Blocks.MOSS_BLOCK))damp=Math.max(damp,.65);
+      double dry=heath*.13+(floor.is(Blocks.PODZOL)?.04:0);
+      double tall=.06+.18*meadow;
+      double fern=.06+.21*damp;
+      double green=.32+.22*meadow;
+      double shrubs=.02+.055*heath;
+      BlockState plant=null;
+      if(u<heather)plant=Blocks.ALLIUM.defaultBlockState();
+      else if(u<heather+dry)plant=Blocks.SHORT_DRY_GRASS.defaultBlockState();
+      else if(u<heather+dry+tall) {
+         if(floor.is(Blocks.GRASS_BLOCK) && level.getBlockState(above.set(x,y+1,z)).isAir()
+            && level.ensureCanWrite(above)) {
+            DoublePlantBlock.placeAt(level,Blocks.TALL_GRASS.defaultBlockState(),at,2); return;
+         }
+         plant=Blocks.SHORT_GRASS.defaultBlockState();
+      } else if(u<heather+dry+tall+fern)plant=Blocks.FERN.defaultBlockState();
+      else if(u<heather+dry+tall+fern+shrubs)plant=Blocks.BUSH.defaultBlockState();
+      else if(u<heather+dry+tall+fern+shrubs+green) {
+         // Small yellow wildflower glades are occasional, not confetti.
+         plant=meadow>.55 && flowers>.44 && v<.038?Blocks.DANDELION.defaultBlockState():Blocks.SHORT_GRASS.defaultBlockState();
+      }
+      if(plant!=null && plant.canSurvive(level,at))level.setBlock(at,plant,2);
    }
 
    private static boolean isHighlandSoil(BlockState state) {

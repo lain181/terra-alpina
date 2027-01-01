@@ -1,4 +1,5 @@
 {
+  "biome.terra_alpina.volcanic_uplands": "Volcanic Uplands",
   "generator.terra_alpina.alpine": "Terra Alpina",
   "generator.terra_alpina.alpine_fast": "Terra Alpina (Fast)",
   "generator.terra_alpina.alpine_high": "Terra Alpina (High)",
@@ -11,5 +12,8 @@
   "biome.terra_alpina.glowing_fungal_grottos": "Glowing Fungal Grottos",
   "biome.terra_alpina.frost_vaults": "Frost Vaults",
   "biome.terra_alpina.basalt_reaches": "Hexagonal Basalt Reaches",
-  "biome.terra_alpina.scottish_highlands": "Scottish Highlands"
+  "biome.terra_alpina.scottish_highlands": "Scottish Highlands",
+  "generator.terra_alpina.alpine_caves_vanilla": "Terra Alpina (Vanilla carvers)",
+  "generator.terra_alpina.alpine_caves_off": "Terra Alpina (No caves)",
+  "generator.terra_alpina.alpine_caves_reduced": "Terra Alpina (Fewer vanilla carvers)"
 }

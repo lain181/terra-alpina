@@ -1,0 +1,15 @@
+# Actual Fabric 26.3 habitat layout audit
+
+This is the actual mod surface resolver returning Minecraft holder keys, not a map of dominant climate weights or a game screenshot. It bootstraps the local MC 26.3 runtime, reads the standard preset's palette and passes the same STANDARD world geometry to both resolvers. The before case omits the optional landscape palette exactly as old/custom presets do. Holder keys are read from JSON; vanilla decoration and underground content are not instantiated.
+
+Compile BiomeLayoutSurvey.java with JDK 25, the preview mod JAR and your matching Minecraft 26.3 Java runtime classpath. Run dev.terraalpina.minecraft.BiomeLayoutSurvey with the full path to alpine.json and an empty output directory; see run.py. It writes one CSV per window (97x97 columns at 16-block intervals, with identical locations and height in both passes).
+
+The five 1.536 km windows deliberately sample a shelf, estuary, high mountains and inland habitats; their 47,045 columns are not a global habitat distribution. In this fixed sample, the new resolver returned 24,413 cold/deep marine columns, 2,108 rocky shore columns, 232 river columns and 1,757 volcanic upland columns. Median terrain Y was 68 on shores, 131 for forest, 149 for taiga, 284 for grove and 378 for jagged peaks. In the highland window, adjacent identical surface IDs rose from 78.6% to 80.9%; isolated one-cell components fell from 263 to 216. At the inland Scottish window they fell from 144 to 97. Some coast windows gained new habitat boundaries: there is no general claim that every location became less fragmented.
+
+Geometry, coasts and heights are unchanged by this classification pass. Inputs include regional setting, tree/snow line, local slopes, concavity, moist shelter and exposure; a narrow river strip differs from a whole lake. New optional landscape palette retains a no-palette fallback; 1.20/1.21/NeoForge ports are not part of this preview. A fresh game world is still needed for a visual check of actual decoration, performance and shoreline materials.
+
+## Alpha 2: water and shores
+
+On seed 77777 the old atlas labelled (4562,482) and (7314,-3406) stony shore although independently measured nearest flooded blocks were respectively 561 and 321 blocks away. Shore now requires a nearby genuine marine sounding, not only a climate mask. On seeds 77777 and 2026 two wet, fully enclosed sea-level basins formerly counted as cold ocean. The classifier tests water connectivity on a globally aligned 8-block lattice; small enclosed basins use the existing lake-depth palette. Large or uncertain bodies deliberately retain the preexisting marine category (not a proof of global ocean connectivity; sub-grid inlets can be missed). The ocean shelf habitat follows a smooth regional depth field. Neither classification calculation changes a height, a water block or an estuary channel.
+
+Use the same runtime arguments as above with `--coast-regression` to check two inland counterexamples, two lakes, a real shore and an open marine column and cache isolation across seeds. The heightfield/river regressions have their own harness in tools/terrain-audit.

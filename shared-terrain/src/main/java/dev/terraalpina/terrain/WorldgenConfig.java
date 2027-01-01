@@ -18,17 +18,28 @@ public record WorldgenConfig(WorldgenConfig.Quality quality, int cacheRegions, i
    public static final int MEGA_LAKES = 15;
    public static final int NATURAL_SHORES = 16;
    public static final int GRADED_SHORES = 17;
+   public static final int ECOSYSTEMS = 18;
+   public static final int NATURAL_MASSIFS = 19;
+   public static final int MARITIME_MOUNTAINS = 20;
+   public static final int MOUNTAIN_HEADWATERS = 21;
+   public static final int NATURAL_LANDSCAPES = 22;
+   public static final int ALPINE_PERSPECTIVE = 23;
+   public static final int ATLANTIC_RELIEF = 24;
+   public static final int CONTINENTAL_SHELF = 25;
+   public static final int LAKE_FLANKS = 26;
+   public static final int GREAT_LAKES = 27;
+   public static final int DELTAS = 28;
    public static final int HIGHLANDS_HEIGHT = 768;
 
    public WorldgenConfig(WorldgenConfig.Quality quality, int cacheRegions, int generation) {
       if (cacheRegions < 4 || cacheRegions > 256) {
          throw new IllegalArgumentException("cache_regions must be between 4 and 256");
-      } else if (generation >= 1 && generation <= GRADED_SHORES) {
+      } else if (generation >= 1 && generation <= DELTAS) {
          this.quality = quality;
          this.cacheRegions = cacheRegions;
          this.generation = generation;
       } else {
-         throw new IllegalArgumentException("generation must be between 1 and " + GRADED_SHORES);
+         throw new IllegalArgumentException("generation must be between 1 and " + DELTAS);
       }
    }
 

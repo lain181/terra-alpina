@@ -14,10 +14,36 @@ public final class BiomeClimate {
    public static final int BOREAL_RIVER_WATER = 64;
    public static final int SULFUR_POOL_WATER = 78;
 
+   // Shift the continuous continental field, not individual cells: open basins remain connected.
+   private static final double CONTINENT_OFFSET = 0.20;
+
    private BiomeClimate() {
    }
 
+   // The erosion, lake and bank passes repeatedly ask for climate at the same exact world
+   // coordinate. Small thread-local cache, no interpolation, rounding, world references or locks.
+   private static final ThreadLocal<ExactClimate> EXACT=ThreadLocal.withInitial(ExactClimate::new);
+   private static final class ExactClimate {
+      static final int N=512;
+      final long[] seeds=new long[N],xs=new long[N],zs=new long[N];
+      final int[] have=new int[N];
+      final double[][] value=new double[4][N];
+      int slot(long seed,double x,double z) {
+         long xx=Double.doubleToRawLongBits(x),zz=Double.doubleToRawLongBits(z);
+         int hx=(int)(xx^(xx>>>32)),hz=(int)(zz^(zz>>>32));
+         int h=hx*0x85ebca6b ^ Integer.rotateLeft(hz*0xc2b2ae35,15);h=(h^(h>>>16))*0x7feb352d;
+         int i=h>>>(32-9);
+         if(xs[i]!=xx||zs[i]!=zz||seeds[i]!=seed){seeds[i]=seed;xs[i]=xx;zs[i]=zz;have[i]=0;}
+         return i;
+      }
+   }
+
    public static double continentalness(long seed, double x, double z) {
+      ExactClimate c=EXACT.get();int i=c.slot(seed,x,z);
+      if((c.have[i]&1)==0){c.value[0][i]=continentalnessRaw(seed,x,z);c.have[i]|=1;}
+      return c.value[0][i];
+   }
+   private static double continentalnessRaw(long seed, double x, double z) {
       double wx = x + 460.0 * TerrainNoise.sample(seed + 9011L, x, z, 3600.0)
          + 140.0 * TerrainNoise.sample(seed + 9012L, x, z, 1100.0);
       double wz = z + 460.0 * TerrainNoise.sample(seed + 9013L, x, z, 3600.0)
@@ -25,18 +51,23 @@ public final class BiomeClimate {
       double base = 0.66 * TerrainNoise.sample(seed + 9001L, wx, wz, 8600.0)
          + 0.24 * TerrainNoise.sample(seed + 9002L, wx, wz, 3400.0)
          + 0.10 * TerrainNoise.sample(seed + 9003L, wx, wz, 1300.0)
-         + 0.08;
+         + CONTINENT_OFFSET;
       double dist = Math.hypot(x, z);
       double spawnContinent = 1.05 * (1.0 - TerrainNoise.smooth(1600.0, 4600.0, dist));
       return Math.clamp(base + spawnContinent, -1.0, 1.0);
    }
 
    public static double macroContinentalness(long seed, double x, double z) {
+      ExactClimate c=EXACT.get();int i=c.slot(seed,x,z);
+      if((c.have[i]&2)==0){c.value[1][i]=macroContinentalnessRaw(seed,x,z);c.have[i]|=2;}
+      return c.value[1][i];
+   }
+   private static double macroContinentalnessRaw(long seed, double x, double z) {
       double wx = x + 460.0 * TerrainNoise.sample(seed + 9011L, x, z, 3600.0);
       double wz = z + 460.0 * TerrainNoise.sample(seed + 9013L, x, z, 3600.0);
       double base = 0.78 * TerrainNoise.sample(seed + 9001L, wx, wz, 8600.0)
          + 0.22 * TerrainNoise.sample(seed + 9002L, wx, wz, 3400.0)
-         + 0.08;
+         + CONTINENT_OFFSET;
       double dist = Math.hypot(x, z);
       double spawnContinent = 1.05 * (1.0 - TerrainNoise.smooth(1600.0, 4600.0, dist));
       return Math.clamp(base + spawnContinent, -1.0, 1.0);
@@ -55,6 +86,11 @@ public final class BiomeClimate {
    }
 
    public static double temperature(long seed, double x, double z) {
+      ExactClimate c=EXACT.get();int i=c.slot(seed,x,z);
+      if((c.have[i]&4)==0){c.value[2][i]=temperatureRaw(seed,x,z);c.have[i]|=4;}
+      return c.value[2][i];
+   }
+   private static double temperatureRaw(long seed, double x, double z) {
       double wx = x + 420.0 * TerrainNoise.sample(seed + 9101L, x, z, 2800.0);
       double wz = z + 420.0 * TerrainNoise.sample(seed + 9103L, x, z, 2800.0);
       double raw = 0.70 * TerrainNoise.sample(seed + 9201L, wx, wz, 6800.0)
@@ -67,11 +103,25 @@ public final class BiomeClimate {
    }
 
    public static double moisture(long seed, double x, double z) {
+      ExactClimate c=EXACT.get();int i=c.slot(seed,x,z);
+      if((c.have[i]&8)==0){c.value[3][i]=moistureRaw(seed,x,z);c.have[i]|=8;}
+      return c.value[3][i];
+   }
+   private static double moistureRaw(long seed, double x, double z) {
       double wx = x + 380.0 * TerrainNoise.sample(seed + 9105L, x, z, 2600.0);
       double wz = z + 380.0 * TerrainNoise.sample(seed + 9107L, x, z, 2600.0);
       double raw = 0.70 * TerrainNoise.sample(seed + 9203L, wx, wz, 6400.0)
          + 0.30 * TerrainNoise.sample(seed + 9204L, wx, wz, 2700.0);
       return Math.clamp(raw, -1.0, 1.0);
+   }
+
+   /** Sheltered glens and mountain woods fade into moor, exposed rock and the local tree line. */
+   public static double glenWoodland(long seed, double x, double z, double height, double slope, double snowLine) {
+      double shelter = 0.72 * TerrainNoise.sample(seed + 7231L, x, z, 395.0)
+         + 0.28 * TerrainNoise.sample(seed + 7232L, x, z, 135.0);
+      return TerrainNoise.smooth(0.10, 0.50, shelter)
+         * (1.0 - TerrainNoise.smooth(0.30, 0.74, slope))
+         * (1.0 - TerrainNoise.smooth(snowLine - 78.0, snowLine - 24.0, height));
    }
 
    public static double spawnLock(double x, double z) {
@@ -98,15 +148,17 @@ public final class BiomeClimate {
          return;
       }
       double c = continentalness(seed, x, z);
-      double cLand = c - 0.25;
+      double cLand = c - (0.25 + CONTINENT_OFFSET - 0.08);
       double t = temperature(seed, x, z);
       double m = moisture(seed, x, z);
       double lock = spawnLock(x, z);
 
-      double sAlpine   =  0.34 * cLand + 0.42 * t - 0.08 * m + 0.20 + 2.5 * lock;
+      // Climate slopes choose coherent provinces; modest intercepts offset skew on dry land.
+      // No region checks or quotas: each seed can still have extensive local dominance.
+      double sAlpine   =  0.34 * cLand + 0.42 * t - 0.08 * m + 0.09 + 2.5 * lock;
       double sScotland = -0.42 * cLand + 0.14 * t + 0.62 * m + 0.08;
-      double sBoreal   =  0.16 * cLand - 0.42 * t - 0.50 * m + 0.06;
-      double sVolcanic = -0.14 * cLand - 0.64 * t + 0.34 * m - 0.02;
+      double sBoreal   =  0.16 * cLand - 0.42 * t - 0.50 * m + 0.07;
+      double sVolcanic = -0.14 * cLand - 0.64 * t + 0.34 * m + 0.08;
 
       double maxS = Math.max(Math.max(sAlpine, sScotland), Math.max(sBoreal, sVolcanic));
       double wBand = 0.14;

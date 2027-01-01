@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "terra_alpina:scottish_highlands"
+    "terra_alpina:scottish_highlands",
+    "terra_alpina:volcanic_uplands"
   ]
 }

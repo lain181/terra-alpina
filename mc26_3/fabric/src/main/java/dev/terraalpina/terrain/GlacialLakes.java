@@ -18,6 +18,8 @@ final class GlacialLakes implements RegionalHydrology {
    private final boolean layered;
    private final boolean deepBasins;
    private final boolean gradedShores;
+   private final boolean coherentBasins;
+   private final boolean greatLakes;
    private final ExpandedLakes expanded;
 
    GlacialLakes(long var1, HeightField.Area var3, GlacialValley var4, WorldgenConfig var5) {
@@ -27,6 +29,8 @@ final class GlacialLakes implements RegionalHydrology {
       this.layered = var5.generation() >= 4;
       this.deepBasins = var5.generation() >= 5;
       this.gradedShores = var5.generation() >= 17;
+      this.greatLakes = var5.generation() >= WorldgenConfig.GREAT_LAKES;
+      this.coherentBasins = var5.generation() >= 22;
       this.spacing = var5.quality().spacing;
       this.passes = var5.quality().erosionPasses;
       this.homeX = this.snap(var4.x(725.0, 0.0));
@@ -61,18 +65,52 @@ final class GlacialLakes implements RegionalHydrology {
                   var13 = GlacialLakes.Lake.EMPTY;
                }
                GlacialLakes.Lake var14 = this.expanded.megaAt(Math.floorDiv(var10, 4), Math.floorDiv(var9, 4)).lake();
-               if (this.touchesCustomHydro(var14)) {
+               if (!greatLakes && this.touchesCustomHydro(var14)) {
                   var14 = GlacialLakes.Lake.EMPTY;
                }
                if (!var12.overlaps(var11, 56) && !var13.overlaps(var11, 48) && !var14.overlaps(var11, 80)) {
                   var11.copyTo(var1, var2, var3, var4, var5, var6);
                }
 
-               var14.copyTo(var1, var2, var3, var4, var5, var6);
+               if (greatLakes && var14.width > 0) {
+                  // The same mega district can appear in four adjacent cell visits.
+                  if (var10 == Math.max(Math.floorDiv(var1,2304),Math.floorDiv(var10,4)*4)
+                     && var9 == Math.max(Math.floorDiv(var2,2304),Math.floorDiv(var9,4)*4))
+                     placeMega(var14,var1,var2,var3,var4,var5,var6);
+               } else var14.copyTo(var1, var2, var3, var4, var5, var6);
                var12.copyTo(var1, var2, var3, var4, var5, var6);
                var13.copyTo(var1, var2, var3, var4, var5, var6);
             }
          }
+      }
+   }
+
+   // Preserve existing wet channel beds through the graded shore. Only blend
+   // stages close enough to meet without forming a steep artificial cascade.
+   private void placeMega(Lake l,int x0,int z0,int step,int n,float[] h,short[] water) {
+      int pad=192;
+      if(x0+(n-1)*step<l.x-pad || x0>l.x+(l.width-1)*l.spacing+pad ||
+         z0+(n-1)*step<l.z-pad || z0>l.z+(l.rows-1)*l.spacing+pad) return;
+      float[] original=h.clone();
+      l.copyTo(x0,z0,step,n,h,water);
+      for(int i=0;i<h.length;i++) {
+         if(water[i]!=0) continue;
+         int x=x0+i%n*step,z=z0+i/n*step;
+         int stage=WorldHeightField.riverWaterLevelAt(seed,x,z);
+         if(stage<=0 || original[i]>=stage || Math.abs(stage-l.level)>16) continue;
+         int u=Math.floorDiv(x-l.x,l.spacing),v=Math.floorDiv(z-l.z,l.spacing);
+         int r=pad/l.spacing+1, best=pad*pad;
+         for(int b=Math.max(0,v-r);b<=Math.min(l.rows-1,v+r);b++)
+            for(int a=Math.max(0,u-r);a<=Math.min(l.width-1,u+r);a++)
+               if(Float.isFinite(l.bed[b*l.width+a])) {
+                  int dx=l.x+a*l.spacing-x,dz=l.z+b*l.spacing-z;
+                  best=Math.min(best,dx*dx+dz*dz);
+               }
+         if(best>=pad*pad) continue;
+         double t=TerrainNoise.smooth(24,pad,Math.sqrt(best));
+         int level=(int)Math.round(TerrainNoise.lerp(l.level,stage,t));
+         h[i]=original[i]+(level-stage);
+         water[i]=(short)level;
       }
    }
 
@@ -227,7 +265,9 @@ final class GlacialLakes implements RegionalHydrology {
             }
 
             if (this.gradedShores) {
-               return LakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18);
+               return this.coherentBasins
+                   ? BasinLakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18)
+                   : LakeMargins.trim(var8, var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var13, var14, var17, var18);
             }
 
             return GlacialLakes.Lake.trim(var1 - 704, var2 - 704, this.spacing, var11, (short)var60, var14, var17, var62);

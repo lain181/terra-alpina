@@ -1,0 +1,108 @@
+{
+  "game": "Minecraft Java 26.3 / Fabric Loader 0.20.1 / Fabric API 0.166.2+26.3 / JDK 25",
+  "runtime_base_git": "d5955f6428a7feac2f5c941506f512152f1073f9",
+  "runtime_deep_dark_git": "c7ffe058bce3f0a8296fb0086d5a83bbeee83a55",
+  "standalone_jar_sha256": "f0aa732f87164c7bdde044e1f1b150283f6df12281e35f7ba9c79ed167116ba8",
+  "seed": 12345,
+  "sample_location": [
+    150,
+    -35,
+    102
+  ],
+  "native_biome_resolvers": [
+    "REGISTRY_PROBE alpine possibleDeepDark=true",
+    "RESOLVER_PROBE alpine x=150 y=-62 z=102 minecraft:plains",
+    "RESOLVER_PROBE alpine x=150 y=-35 z=102 minecraft:deep_dark",
+    "RESOLVER_PROBE alpine x=150 y=-34 z=102 minecraft:deep_dark",
+    "RESOLVER_PROBE alpine x=150 y=15 z=102 terra_alpina:sunken_dunes",
+    "RESOLVER_PROBE alpine x=150 y=84 z=102 minecraft:plains",
+    "REGISTRY_PROBE alpine_caves_off possibleDeepDark=false",
+    "RESOLVER_PROBE alpine_caves_off x=150 y=-62 z=102 minecraft:plains",
+    "RESOLVER_PROBE alpine_caves_off x=150 y=-35 z=102 terra_alpina:sunken_dunes",
+    "RESOLVER_PROBE alpine_caves_off x=150 y=-34 z=102 terra_alpina:sunken_dunes",
+    "RESOLVER_PROBE alpine_caves_off x=150 y=15 z=102 terra_alpina:sunken_dunes",
+    "RESOLVER_PROBE alpine_caves_off x=150 y=84 z=102 minecraft:plains",
+    "REGISTRY_PROBE alpine_caves_reduced possibleDeepDark=true",
+    "REGISTRY_PROBE alpine_caves_vanilla possibleDeepDark=true",
+    "REGISTRY_PROBE alpine_fast possibleDeepDark=true",
+    "REGISTRY_PROBE alpine_high possibleDeepDark=true",
+    "DEEP_DARK_NATIVE_RESOLVERS_PASS"
+  ],
+  "controlled_vanilla_decoration": {
+    "scope": "Fresh minecraft:flat, fixed minecraft:deep_dark, features on, structures off, no /place, /setblock or /fill. Actual vanilla decorator control, NOT a naturally-generated Terra cavern. FlatLevelSource.getMinY() is zero in 26.3: in this lower control the blocks occur on top, not in the prepared negative-Y cavity.",
+    "full_saved_chunks": 81,
+    "world_seed": 12345,
+    "actual_blocks": {
+      "minecraft:sculk": 10798,
+      "minecraft:sculk_vein": 2670,
+      "minecraft:sculk_sensor": 169,
+      "minecraft:sculk_shrieker": 28,
+      "summoning_shriekers": 28,
+      "minecraft:sculk_catalyst": 58
+    },
+    "cave_blocks_y_below_zero": {},
+    "native_exit": 0
+  },
+  "natural_alpina_chunk_test": "Started two separate Terra Alpina STANDARD gen26 worlds from initialized disposable level.dat with generator/dimensions freshly serialized from this JAR and zero pre-existing chunks, seed 12345, with/without structures. A cold forceload waits for the original ExpandedLakes.buildMega / terrain cache. No natural sculk counts or walkable teleport claimed from those runs at this checkpoint.",
+  "layer_tests": [
+    {
+      "seed": 12345,
+      "columns": 262144,
+      "deep_columns": 34281
+    },
+    {
+      "seed": 654,
+      "columns": 262144,
+      "deep_columns": 31168
+    },
+    {
+      "seed": -9974,
+      "columns": 262144,
+      "deep_columns": 34941
+    }
+  ],
+  "enclosed_native_control": {
+    "scope": "Additional independent vanilla fixed-biome control. Rock ceiling, 12-block air gap, floor at Y=16 (within FlatLevelSource features range). Full chunks, structures off, no place/fill/setblock. Not an Alpina world.",
+    "full_saved_chunks": 49,
+    "blocks_below_y28": {
+      "minecraft:sculk": 6634,
+      "minecraft:sculk_sensor": 89,
+      "minecraft:sculk_vein": 1660,
+      "minecraft:sculk_catalyst": 31,
+      "minecraft:sculk_shrieker": 9
+    },
+    "standing_spot": [
+      32,
+      17,
+      32
+    ],
+    "inside_cave_block_examples": {
+      "minecraft:sculk": [
+        32,
+        16,
+        32
+      ],
+      "minecraft:sculk_sensor": [
+        31,
+        17,
+        37
+      ],
+      "minecraft:sculk_vein": [
+        29,
+        17,
+        32
+      ],
+      "minecraft:sculk_catalyst": [
+        28,
+        17,
+        33
+      ],
+      "minecraft:sculk_shrieker": [
+        32,
+        17,
+        36
+      ]
+    },
+    "native_exit": 0
+  }
+}

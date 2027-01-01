@@ -1,0 +1,5 @@
+Terra Alpina, clean conifers: leaf outlines adapted from the following MIT-licensed builds.
+Only deterministic masks of spruce foliage are included; no map, third-party mod, or graphics are included.
+Orchard by MineHackers: https://github.com/genkii/orchard/tree/2da5eaa20a601ca17eeb28868d8953c1ef111cea/orchard-config/nbt
+WorldPainter Trees by sijmen_v_b: https://github.com/sijmenvb/worldpainter-trees/tree/9c3a6f54cc488c58d08ffc2fc84a95777c6cc3a4/spruce
+See the accompanying license notices. The source compiler lists each selected file and its adaptation.

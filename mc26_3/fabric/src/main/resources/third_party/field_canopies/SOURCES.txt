@@ -1,0 +1,4 @@
+Six rebuilt birch foliage contours: MineHackers' Orchard by genkii and contributors.
+https://github.com/genkii/orchard/tree/2da5eaa20a601ca17eeb28868d8953c1ef111cea/orchard-config/nbt
+References: birchtree9/10/12, forestbirch3 and oldbirch6/8.nbt. MIT license reproduced alongside.
+Changes: removed original wood, rotated/reflected/rescaled leaf occupancy; added inner foliage paths, natural leaf distances and new stems. Other species profiles are original. Lower pine/larch whorls also reuse adapted low silhouette layers from the bundled licensed clean spruce studies; see third_party/clean_conifers/ for both full licence notices and sources.

@@ -1,4 +1,11 @@
 # Terra Alpina
+
+## [Terra Alpina Alpha19 для Fabric 26.3](releases/Alpha19/Terra-Alpina-Alpha19-Fabric-26.3.jar)
+
+[Изменения и проверка](docs/alpha19-canopies.md) · [SHA-256](releases/Alpha19/SHA256SUMS)
+
+Исходники Alpha19 включают изменения относительно Alpha18. Для полной сборки нужны базовые классы Fabric. В архиве сохранены отдельные инструменты для предыдущих версий.
+
 Исходники мода Minecraft. Общая генерация: `shared-terrain/src/main/java/dev/terraalpina/terrain/`. Настройки мира: `src/main/resources/data/` в выбранном модуле.
 
 ## Карта проекта

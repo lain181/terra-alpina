@@ -1,5 +1,6 @@
 package dev.terraalpina.minecraft;
 
+import dev.terraalpina.minecraft.tree.WoodlandTreeKeys;
 import dev.terraalpina.terrain.BiomeClimate;
 import dev.terraalpina.terrain.RegionMap;
 import dev.terraalpina.terrain.TerrainNoise;
@@ -77,7 +78,7 @@ final class AlpinaVegetation {
    static void decorate(WorldGenLevel var0, ChunkPos var1, StructureManager var2, AlpinaChunkGenerator var3, AlpinaBiomeSource.WorldTerrain var4) {
       AlpinaBiomeSource var5 = (AlpinaBiomeSource)var3.getBiomeSource();
       boolean var6 = var5.windingKarst();
-      int var7 = var6 ? 15 : 10;
+      int var7 = var4.terrain().ecosystems() ? 18 : (var6 ? 15 : 10);
       List var8 = buildingsNear(var0, var1, var2, var7);
       RegionMap var9 = var4.terrain().regionAt(var1.getMinBlockX(), var1.getMinBlockZ());
       int minX = var1.getMinBlockX();
@@ -112,6 +113,7 @@ final class AlpinaVegetation {
          ScottishVegetation.decorate(var0, var1, var3, var4, var9, var8);
       }
 
+      if (var4.terrain().ecosystems()) RiparianVegetation.decorate(var0, var1, var4, var9, var8);
       VillageTrees.decorate(var0, var1, var2, var3);
    }
 
@@ -127,6 +129,7 @@ final class AlpinaVegetation {
       boolean var7 = var3.climate().highlands();
       boolean var8 = var3.climate().layered();
       boolean var9 = var3.climate().broadMassifs();
+      boolean ecosystems = var3.terrain().ecosystems();
       int var10 = var9 ? 6 : 11;
       int var11 = var9 ? 3 : 5;
       int var12 = var9 ? 1 : 3;
@@ -189,11 +192,28 @@ final class AlpinaVegetation {
                   var26 = TerrainNoise.lerp(var26, plainDensity, bw);
                }
 
+               // The inland mountain woods are not the sparse boreal plain:
+               // existing stand ecology supplies forest gaps and age structure.
+               // Gradual upland exposure and snow/soil gates below still apply.
+               double inland = var4.maritimeMountainAt(var21,var22);
+               if (inland > 0) {
+                  double forestPatch = TerrainNoise.smooth(-.52,.38,TerrainNoise.sample(var3.seed()+78351L,var21,var22,360));
+                  double canopy = (.38+.43*forestPatch)*(1-TerrainNoise.smooth(.37,.84,var41));
+                  double glade = TerrainNoise.smooth(.22,.62,TerrainNoise.sample(var3.seed()+78352L,var21,var22,140));
+                  canopy *= 1-.70*glade;
+                  var26 = TerrainNoise.lerp(var26,canopy,TerrainNoise.smooth(.16,.76,inland));
+               }
                double var42 = ScottishSurface.effectiveSnowLine(var3.climate(), var21, var22, var4.scottishWeightAt(var21, var22)) - (var9 ? 28 : (var7 ? 64 : 31));
                var26 *= 1.0 - TerrainNoise.smooth(var42 - 24.0, var42 + 6.0, var23);
                var26 *= 1.0 - TerrainNoise.smooth(0.08, 0.58, var4.scottishWeightAt(var21, var22));
                var26 *= 1.0 - TerrainNoise.smooth(0.08, 0.45, var4.volcanicWeightAt(var21, var22));
-               int var33 = var7 ? 7 + (int)Long.remainderUnsigned(var19 >>> 32, 4L) : 7;
+               ForestEcology.Stand stand = null;
+               if (ecosystems && var26 > 0.0 && var23 < var42 - 20.0 && var41 <= 0.64
+                  && var4.scottishWeightAt(var21, var22) + var4.volcanicWeightAt(var21, var22) < 0.40) {
+                  stand = ForestEcology.sample(var3.seed(), var21, var22, var3.climate().moisture(var21, var22), var4.curvatureAt(var21, var22));
+                  var26 = stand.density(var26);
+               }
+               int var33 = ecosystems ? 15 : (var7 ? 7 + (int)Long.remainderUnsigned(var19 >>> 32, 4L) : 7);
                if ((long)var21 * var21 + (long)var22 * var22 >= 6400L
                   && var4.waterAt(var21, var22) < var23 - 1
                   && TerrainNoise.unit(TerrainNoise.hash(var19, 1L, 0L)) < var26
@@ -206,7 +226,7 @@ final class AlpinaVegetation {
                      double var36 = TerrainNoise.unit(TerrainNoise.hash(var19, 2L, 0L));
                      Holder var38 = var0.getNoiseBiome(QuartPos.fromBlock(var21), QuartPos.fromBlock(var23), QuartPos.fromBlock(var22));
                      if (var6 == null || !var38.is(Biomes.CHERRY_GROVE)) {
-                        ResourceKey var39;
+                        ResourceKey<Feature> var39;
                         if (bw > 0.45 && var8) {
                            if (var36 < 0.24) var39 = TOWER_SPRUCE;
                            else if (var36 < 0.50) var39 = SPRUCE;
@@ -223,6 +243,16 @@ final class AlpinaVegetation {
                            var39 = var23 < 111 && var36 < 0.22 ? BIRCH : (var36 < 0.56 ? PINE : SPRUCE);
                         }
 
+                        if (stand != null && isSpruceOrPine(var39)) {
+                           double deadRoll = TerrainNoise.unit(TerrainNoise.hash(var19, 902L, 7L));
+                           if (deadRoll < stand.snagChance() && trySnag(var0, var1, var34, var19)) {
+                              continue;
+                           }
+                           ForestEcology.Stage stage = stand.stage(var19, ForestEcology.elderSite(var3.seed(), var18, var17));
+                           var39 = standTree(var39, stage, var36);
+                        }
+
+                        if (ecosystems) var39 = WoodlandTreeKeys.forGeneration(var39, var3.terrain().generation());
                         ((Feature)var0.registryAccess().lookupOrThrow(Registries.FEATURE).getOrThrow(var39).value())
                            .place(var0, var2, RandomSource.create(var19), var34);
                      }
@@ -231,6 +261,44 @@ final class AlpinaVegetation {
             }
          }
       }
+   }
+
+   private static boolean isSpruceOrPine(ResourceKey<Feature> key) {
+      return key == SPRUCE || key == BRANCHED_SPRUCE || key == DENSE_SPRUCE || key == YOUNG_SPRUCE
+         || key == TOWER_SPRUCE || key == PINE || key == OPEN_PINE || key == CROWNED_PINE;
+   }
+
+   private static ResourceKey<Feature> standTree(ResourceKey<Feature> original, ForestEcology.Stage stage, double roll) {
+      boolean pine = original == PINE || original == OPEN_PINE || original == CROWNED_PINE;
+      if (stage == ForestEcology.Stage.ELDER) return pine ? CROWNED_PINE : TOWER_SPRUCE;
+      if (stage == ForestEcology.Stage.YOUNG) return pine && roll < 0.47 ? PINE : YOUNG_SPRUCE;
+      if (original == TOWER_SPRUCE || original == YOUNG_SPRUCE) return roll < 0.48 ? BRANCHED_SPRUCE : DENSE_SPRUCE;
+      return original == CROWNED_PINE ? OPEN_PINE : original;
+   }
+
+   private static boolean trySnag(WorldGenLevel level, ChunkPos chunk, BlockPos base, long hash) {
+      int height = 4 + (int)Long.remainderUnsigned(hash >>> 33, 6L);
+      if (base.getY() + height > level.getMaxY()) return false;
+      for (int i = 0; i < height; i++) {
+         if (!level.getBlockState(base.above(i)).isAir()) return false;
+      }
+      BlockState bark = Blocks.SPRUCE_LOG.defaultBlockState();
+      BlockState exposed = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+      int barkHeight = 1 + (int)Long.remainderUnsigned(hash >>> 23, 3L);
+      for (int i = 0; i < height; i++) {
+         level.setBlock(base.above(i), i < barkHeight ? bark : exposed, 2);
+      }
+      // A broken branch stub is always attached and never crosses a chunk boundary.
+      Direction direction = Direction.from2DDataValue((int)Long.remainderUnsigned(hash >>> 15, 4L));
+      BlockPos stub = base.above(height - 2).relative(direction);
+      if (insideChunk(chunk, stub.getX(), stub.getZ()) && level.getBlockState(stub).isAir()) {
+         level.setBlock(stub, exposed.setValue(RotatedPillarBlock.AXIS, direction.getAxis()), 2);
+      }
+      return true;
+   }
+
+   private static boolean insideChunk(ChunkPos chunk, int x, int z) {
+      return x >= chunk.getMinBlockX() && x <= chunk.getMaxBlockX() && z >= chunk.getMinBlockZ() && z <= chunk.getMaxBlockZ();
    }
 
    private static void plantCherries(
@@ -386,7 +454,70 @@ final class AlpinaVegetation {
    private static void plantSurfaceDetails(WorldGenLevel var0, ChunkPos var1, AlpinaBiomeSource.WorldTerrain var2, RegionMap var3, List<BoundingBox> var4) {
       plantBushes(var0, var1, var2, var3, var4);
       plantBoulders(var0, var1, var2, var3, var4);
-      plantFallenLogs(var0, var1, var2, var3, var4);
+      if (var2.terrain().ecosystems()) {
+         plantStandDebris(var0, var1, var2, var3, var4);
+      } else {
+         plantFallenLogs(var0, var1, var2, var3, var4);
+      }
+   }
+
+   private static void plantStandDebris(WorldGenLevel level, ChunkPos chunk, AlpinaBiomeSource.WorldTerrain world, RegionMap region, List<BoundingBox> buildings) {
+      // One candidate per chunk; bounded local deadwood linked to stand age, not a second forest.
+      long hash = TerrainNoise.hash(world.seed() ^ 0x7cc775e18d77ac33L, chunk.getMinBlockX(), chunk.getMinBlockZ());
+      int x = chunk.getMinBlockX() + 2 + (int)Long.remainderUnsigned(hash, 12L);
+      int z = chunk.getMinBlockZ() + 2 + (int)Long.remainderUnsigned(hash >>> 16, 12L);
+      if ((long)x * x + (long)z * z < 6400L || region.scottishWeightAt(x, z) + region.volcanicWeightAt(x, z) >= 0.40) return;
+      int ground = SurfaceGenerator.rockTop(region, x, z);
+      double snow = ScottishSurface.effectiveSnowLine(world.climate(), x, z, region.scottishWeightAt(x, z));
+      double boreal = region.borealPlainWeightAt(x, z);
+      double climateCover = world.climate().forestCover(x, z, ground + 1);
+      if (ground >= snow - 65.0 || climateCover + 0.25 * boreal < 0.11 || region.waterAt(x, z) >= ground
+         || region.shoreLevelAt(x, z) > 0 || region.slopeAt(x, z) > 0.46) return;
+      ForestEcology.Stand stand = ForestEcology.sample(world.seed(), x, z, world.climate().moisture(x, z), region.curvatureAt(x, z));
+      if (TerrainNoise.unit(TerrainNoise.hash(hash, 1L, 0L)) >= stand.fallenWoodChance()) return;
+      int wanted = 4 + (int)Long.remainderUnsigned(hash >>> 29, 5L);
+      int preferred = (int)Long.remainderUnsigned(hash >>> 24, 4L);
+      for (int i = 0; i < 4; i++) {
+         Direction direction = Direction.from2DDataValue((preferred + i) & 3);
+         if (tryFallenStem(level, chunk, region, buildings, x, ground + 1, z, direction, wanted, hash, stand.shelter())) return;
+      }
+   }
+
+   private static boolean tryFallenStem(WorldGenLevel level, ChunkPos chunk, RegionMap region, List<BoundingBox> buildings,
+      int x, int y, int z, Direction direction, int wanted, long hash, double shelter) {
+      if (y + 1 > level.getMaxY()) return false;
+      MutableBlockPos pos = new MutableBlockPos();
+      int count = 0, contacts = 0;
+      boolean lastSupported = true;
+      for (; count < wanted; count++) {
+         int px = x + count * direction.getStepX();
+         int pz = z + count * direction.getStepZ();
+         if (!insideChunk(chunk, px, pz) || nearBuilding(buildings, px, y, pz, 4, 25)) break;
+         int top = SurfaceGenerator.rockTop(region, px, pz);
+         if (top < y - 2 || top > y - 1 || region.waterAt(px, pz) >= top || region.shoreLevelAt(px, pz) > 0) break;
+         BlockState soil = level.getBlockState(pos.set(px, top, pz));
+         if (!(isTreeSoil(soil, true) || soil.is(Blocks.DIRT) || soil.is(Blocks.ROOTED_DIRT) || soil.is(Blocks.COARSE_DIRT))
+            || !level.getBlockState(pos.setY(y)).isAir()) break;
+         boolean supported = top == y - 1;
+         if ((!supported && !lastSupported) || (!supported && !level.getBlockState(pos.setY(y - 1)).isAir())) break;
+         if (supported) contacts++;
+         lastSupported = supported;
+      }
+      if (!lastSupported) count--;
+      if (count < 4 || contacts < 3) return false;
+      BlockState bark = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, direction.getAxis());
+      BlockState exposed = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, direction.getAxis());
+      for (int i = 0; i < count; i++) {
+         int px = x + i * direction.getStepX();
+         int pz = z + i * direction.getStepZ();
+         double roll = TerrainNoise.unit(TerrainNoise.hash(hash, 803L, i));
+         level.setBlock(pos.set(px, y, pz), roll < 0.20 || i == count - 1 ? exposed : bark, 2);
+         if (i > 0 && i < count - 1 && roll < 0.16 + 0.38 * shelter && level.getBlockState(pos.setY(y + 1)).isAir()) {
+            BlockState moss = Blocks.MOSS_CARPET.defaultBlockState();
+            if (moss.canSurvive(level, pos)) level.setBlock(pos, moss, 2);
+         }
+      }
+      return true;
    }
 
    private static void plantBushes(WorldGenLevel var0, ChunkPos var1, AlpinaBiomeSource.WorldTerrain var2, RegionMap var3, List<BoundingBox> var4) {
@@ -617,6 +748,7 @@ final class AlpinaVegetation {
    private static void plantUndergrowth(WorldGenLevel var0, ChunkPos var1, AlpinaBiomeSource.WorldTerrain var2, RegionMap var3, List<BoundingBox> var4) {
       MutableBlockPos var5 = new MutableBlockPos();
       boolean var6 = var2.climate().broadMassifs();
+      boolean ecosystems = var2.terrain().ecosystems();
 
       for (int var7 = var1.getMinBlockZ(); var7 <= var1.getMaxBlockZ(); var7++) {
          for (int var8 = var1.getMinBlockX(); var8 <= var1.getMaxBlockX(); var8++) {
@@ -644,7 +776,8 @@ final class AlpinaVegetation {
                      }
                   }
                } else if (!nearBuilding(var4, var8, var14, var7, 1, 25)) {
-                  if (var3.shoreLevelAt(var8, var7) != 0 && var14 <= var3.shoreLevelAt(var8, var7) + 2) {
+                  int shore = var3.shoreLevelAt(var8, var7);
+                  if (shore != 0 && var14 <= shore + 2) {
                      boolean var49 = isAdjacentWater(var0, var5, var8, var14 - 1, var7);
                      BlockState var17 = var0.getBlockState(var5.set(var8, var14 - 1, var7));
                      if (var49
@@ -725,6 +858,26 @@ final class AlpinaVegetation {
                            double var59 = TerrainNoise.unit(TerrainNoise.hash(var9, 2L, 0L));
                            double var38 = TerrainNoise.sample(var2.seed() + 1710L, var8, var7, 28.0);
                            Direction var40 = Direction.from2DDataValue((int)Long.remainderUnsigned(var9 >>> 8, 4L));
+                           if (ecosystems && var14 < var28 - 27.0 && (long)var8 * var8 + (long)var7 * var7 >= 6400L
+                              && var15 < var13 && shore == 0
+                              && var32 + 0.22 * var3.borealPlainWeightAt(var8, var7) >= 0.14
+                              && var34 < 0.75 && !var30.is(Blocks.COARSE_DIRT)) {
+                              ForestEcology.Stand stand = ForestEcology.sample(var2.seed(), var8, var7, var2.climate().moisture(var8, var7), var53);
+                              ForestEcology.Floor floor = stand.floor(var2.seed(), var8, var7, var34);
+                              if (floor != ForestEcology.Floor.BASELINE && var3.slopeAt(var8, var7) < 0.54) {
+                                 var5.set(var8, var14, var7);
+                                 if (floor == ForestEcology.Floor.LITTER) {
+                                    placeLeafLitter(var0, var5, var40, var59);
+                                    if (!var0.getBlockState(var5).isAir()) continue;
+                                 } else {
+                                    BlockState plant = (floor == ForestEcology.Floor.MOSS ? Blocks.MOSS_CARPET : Blocks.FERN).defaultBlockState();
+                                    if (plant.canSurvive(var0, var5)) {
+                                       var0.setBlock(var5, plant, 2);
+                                       continue;
+                                    }
+                                 }
+                              }
+                           }
                            if (!var30.is(Blocks.PODZOL) && !var30.is(Blocks.MOSS_BLOCK)) {
                               if (!var30.is(Blocks.COARSE_DIRT)) {
                                  if (var14 >= var28 - 24.0) {

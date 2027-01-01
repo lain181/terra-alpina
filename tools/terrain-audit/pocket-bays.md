@@ -1,0 +1,7 @@
+# Lowland pocket bays (Fabric 26.3, generation 17)
+
+A shallow, curved foreshore between higher lateral headlands, unlike a drowned glacial trough.
+Based on the [US National Park Service description of pocket beaches](https://home.nps.gov/articles/rocky-coast-landforms.htm).
+Inherited terrain first has to contain a real low coast, dry shoulders on both sides, a low dry backshore, and 600 blocks of submerged seaward soundings sampled every 20 blocks. Routed rivers and glacial inlets are excluded. The candidate then lowers a shallow strip adjacent to the existing swash line. This shapes terrain, not waves, erosion through time, geology/material IDs or freshwater.
+
+**Paired checks:** compile the shared terrain with the Fabric overlay for the old and new classpaths separately (as in run.py); compile PocketBayColumns.java on both. For each version run `java -cp <classes> dev.terraalpina.terrain.PocketBayColumns <output>/basegrid tools/terrain-audit/pocket-bay-sites.txt` (use `newgrid` for the candidate). Then `python tools/terrain-audit/compare-pocket-bays.py <output> tools/terrain-audit/pocket-bay-sites.txt`. Data are 193² actual rock/water columns at 4-block spacing per window; floods are four-neighbour and seeded in old water on the seaward side. Do not equate this local verification with global ocean connectivity. Run ShelteredWaterRegression to verify the two pre-existing enclosed lake beds, areas and depths. Use a fresh world for gameplay comparisons.

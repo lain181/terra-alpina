@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"alpina_forest_qa","version":"1.0.0","environment":"*","depends":{"terra_alpina":"*"},"entrypoints":{"main":["dev.terraalpina.qa.ForestProbe"]}}

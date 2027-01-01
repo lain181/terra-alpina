@@ -1,6 +1,8 @@
 package dev.terraalpina.minecraft;
 
 import dev.terraalpina.terrain.BiomeClimate;
+import dev.terraalpina.terrain.AtlanticHighlands;
+import dev.terraalpina.terrain.AtlanticReliefProfile;
 import dev.terraalpina.terrain.ClimateEngine;
 import dev.terraalpina.terrain.RegionMap;
 import dev.terraalpina.terrain.TerrainNoise;
@@ -97,6 +99,8 @@ final class ScottishSurface {
          if (shore > 0 && rockTop <= shore + 4) {
             double seaW = region.coastalSeaWeightAt(x, z);
             boolean oceanCoast = shore == BiomeClimate.SEA_LEVEL && seaW > 0.16;
+            boolean scotCoast = region.atlanticHighlands() && sw >= vw &&
+               !AtlanticHighlands.staffa(seed,x,z,seaW,slope,shore);
             boolean sulfurShore = vw > 0.35
                && shore == BiomeClimate.SULFUR_POOL_WATER
                && WorldHeightField.geothermalBasinMask(seed, x, z) > 0.14
@@ -147,22 +151,24 @@ final class ScottishSurface {
             }
             if (oceanCoast) {
                if (depthBelow >= -2 && slope > 0.72) {
-                  return weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
+                  return scotCoast ? HighlandPalette.rock(seed,x,rockTop,z,slope,hMicro,region.atlanticRelief()&&region.atlanticReliefWeight(x,z)>.24)
+                     : weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
                }
                if (depthBelow <= 0) {
                   double grassReach = Math.clamp(0.6 + 1.8 * TerrainNoise.sample(seed + 7016L, x, z, 26.0) + 0.5 * (hMicro - 0.5), -0.3, 2.8);
                   if (-depthBelow > grassReach) {
                      return (curvature < -0.05 || seaW > 0.50) && hMicro < 0.52 ? MOSS : GRASS;
                   }
-                  return blackBeachBlock(seed, x, rockTop, z, hMicro);
+                  return scotCoast ? HighlandPalette.pebbles(seed,x,rockTop,z,hMicro) : blackBeachBlock(seed, x, rockTop, z, hMicro);
                }
                if (depthBelow <= 5) {
-                  return blackBeachBlock(seed, x, rockTop, z, hMicro);
+                  return scotCoast ? HighlandPalette.pebbles(seed,x,rockTop,z,hMicro) : blackBeachBlock(seed, x, rockTop, z, hMicro);
                }
                return hMicro < 0.38 ? DEEPSLATE : (hMicro < 0.70 ? GRAVEL : (hMicro < 0.88 ? TUFF : CLAY));
             }
             if (depthBelow >= -1 && slope > 0.78) {
-               return weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
+               return scotCoast ? HighlandPalette.rock(seed,x,rockTop,z,slope,hMicro,region.atlanticRelief()&&region.atlanticReliefWeight(x,z)>.24)
+                  : weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
             }
             if (depthBelow <= 0) {
                double grassReach = Math.clamp(0.45 + 1.4 * TerrainNoise.sample(seed + 7016L, x, z, 26.0) + 0.4 * (hMicro - 0.5), -0.4, 2.4);
@@ -254,8 +260,34 @@ final class ScottishSurface {
                }
             }
          }
-         if (slope > 0.62) {
-            if (slope < 0.80 && curvature < -0.04 && rockTop < 195 && hMicro < 0.46) {
+         // Green Icelandic shoulder between genuinely bare basalt walls.
+         // Do not alter thermal/mineral sites or add turf to near-vertical faces.
+         if(region.atlanticRelief() && basin<=.035 && region.atlanticReliefWeight(x,z)>.26
+                && rockTop>=82 && slope<.74 && rockTop<localSnow-28) {
+            double ledge=AtlanticHighlands.meadow(seed,x,z,rockTop,slope,curvature,localSnow);
+            double rib=AtlanticReliefProfile.ribs(seed,x,z,rockTop);
+            double pioneer=.63*ledge*(1-.70*rib)*(1-TerrainNoise.smooth(.45,.73,slope));
+            if(hMicro<pioneer)return curvature<-.05 || n1<.10?MOSS:GRASS;
+         }
+         boolean exposedVolcanicCrag = slope > 0.62;
+         FoothillSurface.Cover volcanicEdge = FoothillSurface.Cover.UNCHANGED;
+         if (region.gradedShores() && basin <= 0.06) {
+            volcanicEdge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, 0.62, curvature, aspect, n1, false);
+            if (volcanicEdge == FoothillSurface.Cover.CRAG) {
+               exposedVolcanicCrag = true;
+            } else if (volcanicEdge != FoothillSurface.Cover.UNCHANGED) {
+               // Moss and thin soil recolonise cooler volcanic talus, not the mineral basins.
+               return switch (volcanicEdge) {
+                  case TURF -> volcanicAshBlock(seed, x, rockTop, z, hMicro);
+                  case MOSS -> MOSS;
+                  case THIN_SOIL -> COARSE_DIRT;
+                  case TALUS -> hMicro < 0.58 ? COBBLED_DEEPSLATE : TUFF;
+                  default -> throw new AssertionError(volcanicEdge);
+               };
+            }
+         }
+         if (exposedVolcanicCrag) {
+            if (volcanicEdge == FoothillSurface.Cover.UNCHANGED && slope < 0.80 && curvature < -0.04 && rockTop < 195 && hMicro < 0.46) {
                return (curvature < -0.10 && hMicro < 0.28) ? MOSS : GRASS;
             }
             double strata = Math.sin((rockTop + 18.0 * TerrainNoise.sample(seed + 7068L, x, z, 64.0) + 6.0 * TerrainNoise.sample(seed + 7070L, x, z, 19.0)) * 0.26);
@@ -283,10 +315,31 @@ final class ScottishSurface {
          return volcanicAshBlock(seed, x, rockTop, z, hMicro);
       }
 
+      if (region.atlanticHighlands()) {
+         return HighlandPalette.skin(region,climate,seed,x,z,rockTop,slope,curvature,aspect,localSnow,hMicro);
+      }
+
       // 4. Steep Highland crags: fine-grained weathered rock (no cow-spot camo blobs!)
       double cliffSlopeThresh = TerrainNoise.lerp(0.68, 0.54, TerrainNoise.smooth(110.0, 210.0, rockTop))
          + 0.08 * TerrainNoise.sample(seed + 7019L, x, z, 15.0)
          + 0.06 * (hMicro - 0.5);
+      if (region.gradedShores()) {
+         double shelfSoil = MountainShelf.soilChance(region, climate, x, z, rockTop, slope, localSnow);
+         if (shelfSoil > 0.07 && 0.54 + 0.38 * n1 + 0.08 * (hMicro - 0.5) < shelfSoil) {
+            return curvature < -0.07 && hMicro < 0.48 ? MOSS : GRASS;
+         }
+         FoothillSurface.Cover edge = FoothillSurface.cover(seed, x, z, rockTop, localSnow, slope, cliffSlopeThresh, curvature, aspect, n1, true);
+         if (edge != FoothillSurface.Cover.UNCHANGED) {
+            return switch (edge) {
+               case TURF -> GRASS;
+               case MOSS -> MOSS;
+               case THIN_SOIL -> COARSE_DIRT;
+               case TALUS -> hMicro < 0.68 ? COBBLESTONE : GRAVEL;
+               case CRAG -> weatheredCragBlock(seed, x, rockTop, z, slope, hMicro);
+               default -> throw new AssertionError(edge);
+            };
+         }
+      }
       if (slope > cliffSlopeThresh) {
          // Mossy turf clinging to wet gorge walls & sheltered crag ledges
          if (slope < cliffSlopeThresh + 0.28 && curvature < -0.06 && rockTop < 185 && hMicro < 0.45) {
@@ -304,7 +357,7 @@ final class ScottishSurface {
          return MOSS;
       }
 
-      if (sw >= 0.72 && rockTop >= 140 && slope > 0.24) {
+      if (!region.gradedShores() && sw >= 0.72 && rockTop >= 140 && slope > 0.24) {
          double slabNoise = 0.60 * TerrainNoise.sample(seed + 7035L, x, z, 28.0)
             + 0.40 * TerrainNoise.sample(seed + 7036L, x, z, 10.0);
          double slabProb = TerrainNoise.smooth(0.24, 0.78, slabNoise) * TerrainNoise.smooth(0.26, 0.60, slope) * 0.24;
@@ -404,6 +457,16 @@ final class ScottishSurface {
       double sw,
       double vw
    ) {
+      return ground(skin,depth,y,rockTop,seed,x,z,bedrockDepth,minY,alpineStrata,sw,vw,false);
+   }
+
+   static BlockState ground(BlockState skin,int depth,int y,int rockTop,long seed,int x,int z,
+      int bedrockDepth,int minY,int alpineStrata,double sw,double vw,boolean atlantic) {
+      return ground(skin,depth,y,rockTop,seed,x,z,bedrockDepth,minY,alpineStrata,sw,vw,atlantic,false);
+   }
+
+   static BlockState ground(BlockState skin,int depth,int y,int rockTop,long seed,int x,int z,
+      int bedrockDepth,int minY,int alpineStrata,double sw,double vw,boolean atlantic,boolean fractured) {
       double hMicro = hashUnit(seed + 7033L, x, y, z);
       double dither = 0.20 * TerrainNoise.sample(seed + 7007L, x, z, 26.0) + 0.12 * (hMicro - 0.5);
       double svSum = sw + vw;
@@ -437,7 +500,8 @@ final class ScottishSurface {
       }
 
       if (depth <= 20 && rockTop >= 88) {
-         return weatheredCragBlock(seed, x, y, z, 1.15, hMicro);
+         return atlantic ? HighlandPalette.rock(seed,x,y,z,1.15,hMicro,fractured)
+            : weatheredCragBlock(seed, x, y, z, 1.15, hMicro);
       }
 
       return y < 0 ? DEEPSLATE : STONE;
