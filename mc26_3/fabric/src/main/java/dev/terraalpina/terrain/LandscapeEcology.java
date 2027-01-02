@@ -57,7 +57,9 @@ public final class LandscapeEcology {
       region.ecologicalShape(x,z,shape);
       double grade=shape[0], crown=shape[1], wind=shape[2];
       if (sea > 0.14 && h < 76.0 + 4.0*wind && (grade > 0.13 || sea>0.45) && coastNearby(seed,terrain,region,x,z)) return Cover.SHORE;
-      if (BiomeClimate.spawnLock(x,z) > 0.95) return Cover.LEGACY;
+      boolean modern=terrain.generation()>=WorldgenConfig.ALPINE_CATCHMENT;
+      if (!modern && BiomeClimate.spawnLock(x,z) > 0.95) return Cover.LEGACY;
+      if (modern && SpawnProvince.alpineStand(seed,x,z,SpawnProvince.affinity(seed,x,z),grade,crown)) return Cover.LEGACY;
       terrain.vegetationProvinceWeights(region,x,z,h,p);
       double snow=climate.snowLine(x,z)+58.0*TerrainNoise.smooth(0.12,0.88,p[1]);
       // Preserve the established alpine summit/snowfield palette; do not make high summits into dark forest.
@@ -77,7 +79,7 @@ public final class LandscapeEcology {
       double exposed=TerrainNoise.smooth(0.38,1.12,grade)+0.40*sea+0.12*wind-0.09*hollow;
       if (h>110.0 && grade>0.84 && exposed>0.85) return Cover.ROCK;
       if (high>0.78) return Cover.GROVE;
-      if (p[0]>.64 && floodplain<.42 && high<.55 && BiomeClimate.alpineWeight(seed,x,z)>.64) return Cover.LEGACY; // rare birch/cherry/old-growth sites
+      if (p[0]>.64 && floodplain<.42 && high<.55 && SpawnProvince.weight(seed,x,z,0,modern)>.64) return Cover.LEGACY; // rare birch/cherry/old-growth sites
       double patch = TerrainNoise.sample(seed+7241L,x,z,330.0);
       double wood=0.36*humidity+0.25*lee+0.16*hollow+0.29*floodplain
          +0.18*patch-0.52*sea-0.44*TerrainNoise.smooth(0.37,0.93,grade)-0.58*high;

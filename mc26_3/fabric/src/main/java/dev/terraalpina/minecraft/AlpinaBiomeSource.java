@@ -45,7 +45,7 @@ public final class AlpinaBiomeSource extends BiomeSource {
       var0 -> var0.group(
             QUALITY_CODEC.optionalFieldOf("quality", WorldgenConfig.Quality.STANDARD).forGetter(var0x -> var0x.config.quality()),
             Codec.intRange(4, 256).optionalFieldOf("cache_regions", 64).forGetter(var0x -> var0x.config.cacheRegions()),
-            Codec.intRange(1, WorldgenConfig.DELTAS).optionalFieldOf("generation", 1).forGetter(var0x -> var0x.config.generation()),
+            Codec.intRange(1, WorldgenConfig.LAKE_DISTRICTS).optionalFieldOf("generation", 1).forGetter(var0x -> var0x.config.generation()),
             Biome.CODEC.fieldOf("plains").forGetter(var0x -> var0x.plains),
             Biome.CODEC.fieldOf("forest").forGetter(var0x -> var0x.forest),
             Biome.CODEC.fieldOf("taiga").forGetter(var0x -> var0x.taiga),

@@ -30,7 +30,7 @@
             "deep": "terra_alpina:lake_deep",
             "basin": "terra_alpina:lake_basin"
           },
-          "generation": 28,
+          "generation": 30,
           "regions": {
             "surface": {
               "birch": "minecraft:birch_forest",

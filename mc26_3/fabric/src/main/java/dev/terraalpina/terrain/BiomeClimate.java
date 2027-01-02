@@ -147,11 +147,15 @@ public final class BiomeClimate {
          out[3] = 0.0;
          return;
       }
+      scoreWeights(seed,x,z,spawnLock(x,z),out);
+   }
+
+   static void scoreWeights(long seed,double x,double z,double lock,double[] out){
       double c = continentalness(seed, x, z);
       double cLand = c - (0.25 + CONTINENT_OFFSET - 0.08);
       double t = temperature(seed, x, z);
       double m = moisture(seed, x, z);
-      double lock = spawnLock(x, z);
+
 
       // Climate slopes choose coherent provinces; modest intercepts offset skew on dry land.
       // No region checks or quotas: each seed can still have extensive local dominance.

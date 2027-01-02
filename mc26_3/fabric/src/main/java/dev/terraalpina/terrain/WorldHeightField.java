@@ -16,12 +16,18 @@ public final class WorldHeightField implements HeightField.Area {
    private final NaturalLandmarks dryLandmarks;
    private final MountainFoothills foothills;
    private final boolean compactCoasts;
+   private final boolean catchment;
 
    WorldHeightField(long seed, GlacialRanges alpine, boolean modern) {
       this(seed, alpine, modern, false);
    }
 
    WorldHeightField(long seed, GlacialRanges alpine, boolean modern, boolean compactCoasts) {
+      this(seed,alpine,modern,compactCoasts,false);
+   }
+
+   WorldHeightField(long seed,GlacialRanges alpine,boolean modern,boolean compactCoasts,boolean catchment){
+      this.catchment=catchment;
       this.seed = seed;
       this.compactCoasts = compactCoasts;
       this.alpine = alpine;
@@ -38,6 +44,7 @@ public final class WorldHeightField implements HeightField.Area {
 
    // Same ridge graph and coast cache, and no new watershed or landmark cache.
    private WorldHeightField(WorldHeightField base, MountainFoothills foothills) {
+      this.catchment=base.catchment;
       this.seed=base.seed;
       this.compactCoasts=base.compactCoasts;
       this.alpine=base.alpine;
@@ -52,7 +59,7 @@ public final class WorldHeightField implements HeightField.Area {
    }
 
    private void terrainWeights(long seed,double x,double z,double[] w) {
-      if(foothills==null)BiomeClimate.provinceWeights(seed,x,z,w);
+      if(foothills==null)SpawnProvince.weights(seed,x,z,w,catchment);
       else foothills.terrainWeights(x,z,w);
    }
 

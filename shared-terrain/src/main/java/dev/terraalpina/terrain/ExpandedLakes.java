@@ -94,8 +94,23 @@ final class ExpandedLakes {
    }
 
    private ExpandedLakes.Basin build(int var1, int var2, int var3, ExpandedLakes.Profile var4, long var5, GlacialLakes.Lake var7, GlacialLakes.Lake var8) {
+      return build(var1,var2,var3,var4,var5,var7,var8,null);
+   }
+
+   /** Same placement, sill, flood, banks, floor and size limits as legacy.
+    * Additional candidates get an upstream river/coast prefilter and a final
+    * original-footprint exclusion. Legacy calls use exactly their old checks. */
+   GlacialLakes.Lake supplement(int cx,int cz,int span,Profile p,long salt,java.util.function.Predicate<GlacialLakes.Lake> accept) {
+      return build(cx*span,cz*span,span,p,salt,GlacialLakes.Lake.EMPTY,GlacialLakes.Lake.EMPTY,accept).lake();
+   }
+   private ExpandedLakes.Basin build(int var1, int var2, int var3, ExpandedLakes.Profile var4, long var5, GlacialLakes.Lake var7, GlacialLakes.Lake var8, java.util.function.Predicate<GlacialLakes.Lake> extra) {
       double var9 = var4.length + var4.lengthSpread * roll(var5, 1L);
       double var11 = var4.breadth + var4.breadthSpread * roll(var5, 2L);
+      if(extra!=null && var4==Profile.MEGA && roll(var5,191)<.67) {
+         // Same minimum 3.65M wet-block area and depth/carve gate; some inland
+         // basins fit a narrower valley instead of demanding an entire plateau.
+         var9*=.81;var11*=.91;
+      }
       int var13 = var4 == ExpandedLakes.Profile.MEGA ? Math.max(16, this.spacing) : this.spacing;
       int var14 = (int)Math.ceil((var9 * 1.23 + 56.0) / var13) * var13;
       int var15 = var4 == ExpandedLakes.Profile.RIFT ? 176 : (var4 == ExpandedLakes.Profile.MEGA ? 320 : 208);
@@ -113,14 +128,16 @@ final class ExpandedLakes {
                && !(Math.hypot(var24, var25) < var14 + 460)
                && !inside(var7, var24, var25)
                && !inside(var8, var24, var25)) {
+               if (extra != null && !LakeInfill.site(seed,var24,var25)) continue;
                double var26 = var17.elevation(var24, var25);
-               if (!(var26 < var4.siteMin) && !(var26 > var4.siteMax)) {
+               if (!(var26 < var4.siteMin) && !(var26 > (extra!=null && var4==Profile.MEGA?185:var4.siteMax))) {
                   ExpandedLakes.Site var28 = null;
                   double var29 = 0.48 * roll(var22, 1L);
 
                   for (int var31 = 0; var31 < 8; var31++) {
                      double var32 = (var31 + var29) * Math.PI / 8.0;
                      GlacialValley var34 = new GlacialValley(Math.cos(var32), Math.sin(var32));
+                     if(extra!=null && var4==Profile.MEGA && !inlandAxis(var24,var25,var34,var9,var11)) continue;
                      double var35 = siteScore(var17, var24, var25, var26, var34, var9, var11, var4);
                      if (Double.isFinite(var35) && (var28 == null || var35 < var28.score())) {
                         var28 = new ExpandedLakes.Site(var24, var25, var34, var35);
@@ -136,19 +153,41 @@ final class ExpandedLakes {
       }
 
       var18.sort(Comparator.comparingDouble(ExpandedLakes.Site::score));
-      int var37 = Math.min(var18.size(), var4 == ExpandedLakes.Profile.GIANT ? 3 : 4);
+      if(extra != null && var4 == Profile.MEGA) {
+         // The four best legacy probes often sample four variations of the
+         // same unsuitable basin. Explore separated axes, with a fixed budget.
+         ArrayList<Site> distinct=new ArrayList<>();
+         for(Object value:var18){Site v=(Site)value;boolean close=false;
+            for(Site other:distinct) if(Math.hypot(v.x()-other.x(),v.z()-other.z())<680){close=true;break;}
+            if(!close)distinct.add(v);if(distinct.size()==6)break;
+         }
+         var18=distinct;
+      }
+      int var37 = Math.min(var18.size(), extra!=null&&var4==Profile.MEGA?6:var4 == ExpandedLakes.Profile.GIANT ? 3 : 4);
 
       for (int var38 = 0; var38 < var37; var38++) {
          ExpandedLakes.Site var39 = (ExpandedLakes.Site)var18.get(var38);
          long var23 = TerrainNoise.hash(var5, var39.x(), var39.z());
          GlacialLakes.Lake var40 = this.fill(var39, var4, var9, var11, var14, var13, var23);
          if (greatLakes && var4 == Profile.MEGA && var40.width() > 0 && !inland(var40)) continue;
-         if (var40.width() > 0 && !var40.overlaps(var7, 80) && !var40.overlaps(var8, 80)) {
+         if (var40.width() > 0 && !var40.overlaps(var7, 80) && !var40.overlaps(var8, 80) && (extra == null || extra.test(var40))) {
             return new ExpandedLakes.Basin(var4, var40);
          }
       }
 
       return ExpandedLakes.Basin.EMPTY;
+   }
+
+   // Reject axes that are already in the ocean or a routed river before
+   // allocating/eroding a multi-million-block flood. The final wet-footprint
+   // tests are authoritative; this is just a cheap candidate prefilter.
+   private boolean inlandAxis(int x,int z,GlacialValley a,double len,double width){
+      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+          if(i==0&&j==0)continue;
+          double u=i*.59*len,v=j*(i==0?.60:.37)*width;
+          if(!LakeInfill.site(seed,x+(int)a.x(u,v),z+(int)a.z(u,v)))return false;
+      }
+      return true;
    }
 
    // Run once per basin candidate, before reserving space for smaller lakes.

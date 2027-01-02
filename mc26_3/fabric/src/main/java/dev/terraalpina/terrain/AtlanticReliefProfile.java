@@ -14,11 +14,14 @@ public final class AtlanticReliefProfile {
     // former Atlantic land converted into inland forest remains part of its
     // mountain system. Pure Alpine territory and boreal lowlands stay exact.
     static double geography(long seed,double x,double z,double[] p) {
-        BiomeClimate.provinceWeights(seed,x,z,p);
+        return geography(seed,x,z,p,false);
+    }
+    static double geography(long seed,double x,double z,double[] p,boolean modern){
+        SpawnProvince.weights(seed,x,z,p,modern);
         double atlantic=TerrainNoise.smooth(.43,.88,p[1]+p[3]);
         if(atlantic<=0)return 0;
         double volcanic=p[3]>.35?WorldHeightField.geothermalBasinMask(seed,x,z):0;
-        return atlantic*(1-BiomeClimate.spawnLock(x,z))*
+        return atlantic*(1-SpawnProvince.lock(seed,x,z,modern))*
             (1-TerrainNoise.smooth(.025,.16,volcanic));
     }
 
@@ -29,11 +32,14 @@ public final class AtlanticReliefProfile {
         private final int x0,z0,width;
         private final float[] weights;
         Field(long seed,int left,int top,int right,int bottom) {
+            this(seed,left,top,right,bottom,false);
+        }
+        Field(long seed,int left,int top,int right,int bottom,boolean modern){
             x0=Math.floorDiv(left,GRID)*GRID;z0=Math.floorDiv(top,GRID)*GRID;
             width=Math.max((right-x0)/GRID+2,(bottom-z0)/GRID+2);
             weights=new float[width*width];double[] p=new double[4];
             for(int j=0;j<width;j++)for(int i=0;i<width;i++)
-                weights[j*width+i]=(float)geography(seed,x0+i*GRID,z0+j*GRID,p);
+                weights[j*width+i]=(float)geography(seed,x0+i*GRID,z0+j*GRID,p,modern);
         }
         double at(double x,double z) {
             double px=(x-x0)/GRID,pz=(z-z0)/GRID;

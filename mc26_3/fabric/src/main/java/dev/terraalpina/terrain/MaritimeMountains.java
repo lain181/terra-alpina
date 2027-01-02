@@ -10,9 +10,14 @@ final class MaritimeMountains {
     private static final long SALT = 78300L;
     private static final int TILE=128;
     private final long seed;
+    private final boolean catchment;
     private final int spacing,tileNodes;
     private final RegionCache<byte[]> routedSupport;
     MaritimeMountains(long seed,int spacing,int cacheRegions) {
+        this(seed,spacing,cacheRegions,false);
+    }
+    MaritimeMountains(long seed,int spacing,int cacheRegions,boolean catchment){
+        this.catchment=catchment;
         this.seed=seed;
         this.spacing=spacing;
         this.tileNodes=TILE/spacing;
@@ -40,17 +45,23 @@ final class MaritimeMountains {
      * The broad weather perturbation gives different inland reaches along headlands
      * and deep glens without creating another province-scale ring. */
     static double inland(long seed,double x,double z) {
+        return inland(seed,x,z,false);
+    }
+    static double inland(long seed,double x,double z,boolean modern){
         double c=BiomeClimate.continentalness(seed,x,z);
         double weather=.062*TerrainNoise.sample(seed+SALT+1,x,z,2300)
                       +.027*TerrainNoise.sample(seed+SALT+2,x,z,780);
         double coast=TerrainNoise.smooth(.085,.325,c+weather);
-        return coast*(1-BiomeClimate.spawnLock(x,z));
+        return coast*(1-SpawnProvince.lock(seed,x,z,modern));
     }
 
     static double strength(long seed,double x,double z,double[] p) {
+        return strength(seed,x,z,p,false);
+    }
+    static double strength(long seed,double x,double z,double[] p,boolean modern){
         double total=p[1]+p[3];
         if(total<.001)return 0;
-        double f=inland(seed,x,z);
+        double f=inland(seed,x,z,modern);
         if(f<=.001)return 0;
         // Sulfur fields and rare volcanic cores remain recognizable inland.
         double thermal=p[3]>.12 ? WorldHeightField.geothermalBasinMask(seed,x,z) : 0;
@@ -63,10 +74,13 @@ final class MaritimeMountains {
      * biome or climate class. The existing boreal ecology grows pine/spruce
      * and forest understory while the old exposed profiles retain rock. */
     static void ecology(long seed,double x,double z,double conversion,double[] p) {
+        ecology(seed,x,z,conversion,p,false);
+    }
+    static void ecology(long seed,double x,double z,double conversion,double[] p,boolean modern){
         double s=p[1],v=p[3],total=s+v;
         if(total<=1e-8||conversion<=0)return;
         // strength's thermal protection belongs to the volcanic portion.
-        double movedS=Math.min(s,inland(seed,x,z)*s);
+        double movedS=Math.min(s,inland(seed,x,z,modern)*s);
         movedS=Math.min(conversion,movedS);
         double movedV=Math.min(v,Math.max(0,conversion-movedS));
         p[1]-=movedS;p[3]-=movedV;p[2]+=movedS+movedV;
@@ -161,8 +175,8 @@ final class MaritimeMountains {
         for(int j=0;j<size;j++)for(int i=0;i<size;i++) {
             int n=j*size+i, x=x0+i*spacing,z=z0+j*spacing;
             if(ground[n]<=65||wetSupport(water,size,i,j))continue;
-            BiomeClimate.provinceWeights(seed,x,z,p);
-            double f=strength(seed,x,z,p);
+            SpawnProvince.weights(seed,x,z,p,catchment);
+            double f=strength(seed,x,z,p,catchment);
             // Respect the pre-existing gen19 ridge-following foothill envelope.
             // Use its existing terrain-weighted transition, not a new radius or ring.
             if(foothills!=null)f*=1-foothills.retention(x,z)*TerrainNoise.smooth(120,180,ground[n]);

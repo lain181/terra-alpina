@@ -34,13 +34,13 @@ public final class TerrainGenerator {
       } else {
          GlacialValley var7 = GlacialValley.fromSeed(var1);
          GlacialRanges ranges = AlpinaRidgeFabric.ranges(var1, var7, var3.generation());
-         this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17, var3.generation()>=22);
+         this.mountains = new WorldHeightField(var1, ranges, var3.generation()>=17, var3.generation()>=22, var3.generation()>=WorldgenConfig.ALPINE_CATCHMENT);
          this.hydrology = new GlacialLakes(var1, this.mountains, var7, var3);
       }
 
-      this.foothills = var3.generation() >= WorldgenConfig.NATURAL_MASSIFS ? new MountainFoothills(var1) : null;
+      this.foothills = var3.generation() >= WorldgenConfig.NATURAL_MASSIFS && var3.generation()<WorldgenConfig.ALPINE_CATCHMENT ? new MountainFoothills(var1) : null;
       this.foothillMountains = this.foothills == null ? null : ((WorldHeightField)this.mountains).foothillGeometry(this.foothills);
-      this.maritime = var3.generation() >= WorldgenConfig.MARITIME_MOUNTAINS ? new MaritimeMountains(var1,var3.quality().spacing,var3.cacheRegions()) : null;
+      this.maritime = var3.generation() >= WorldgenConfig.MARITIME_MOUNTAINS ? new MaritimeMountains(var1,var3.quality().spacing,var3.cacheRegions(),var3.generation()>=WorldgenConfig.ALPINE_CATCHMENT) : null;
       this.cache = new RegionCache<>(var3.cacheRegions(), this::buildRegion);
       this.headwaterBaseCache = var3.generation() >= WorldgenConfig.MOUNTAIN_HEADWATERS ? new RegionCache<>(var3.cacheRegions(),this::buildBaseRegion) : null;
       this.headwaters = headwaterBaseCache == null ? null : new MountainHeadwaters(seed,
@@ -67,8 +67,9 @@ public final class TerrainGenerator {
    }
 
    void vegetationProvinceWeights(RegionMap region,double x,double z,double height,double[] weights) {
-      BiomeClimate.provinceWeights(seed,x,z,weights);
-      if(maritime!=null) MaritimeMountains.ecology(seed,x,z,region.maritimeMountainAt(x,z),weights);
+      boolean modern=config.generation()>=WorldgenConfig.ALPINE_CATCHMENT;
+      SpawnProvince.weights(seed,x,z,weights,modern);
+      if(maritime!=null) MaritimeMountains.ecology(seed,x,z,region.maritimeMountainAt(x,z),weights,modern);
       if(config.generation()>=22 && region.waterAt((int)Math.floor(x),(int)Math.floor(z))==0) AtlanticHighlands.ecology(seed,x,z,weights);
       if(foothills!=null) {
          double a=foothills.retention(x,z)*TerrainNoise.smooth(120,180,height);
@@ -178,6 +179,7 @@ public final class TerrainGenerator {
       var3.commit();
       int var11 = this.config.generation();
       RegionMap result = new RegionMap(var7, var8, var4, var6, var9, var10, this.seed, var11 >= 6, var11 >= 16, var11 >= 17, this.marineDepth, marineSource, inland);
+      if(var11>=WorldgenConfig.ALPINE_CATCHMENT)result.withCatchment();
       return var11>=22 ? result.withAtlanticHighlands() : result;
    }
 

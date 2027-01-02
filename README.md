@@ -1,12 +1,18 @@
 # Terra Alpina
+Исходники мода Minecraft. Общая генерация: `shared-terrain/src/main/java/dev/terraalpina/terrain/`. Настройки мира: `src/main/resources/data/` в выбранном модуле.
+
+## Alpha21 · больше настоящих озёр (Fabric 26.3)
+При создании нового мира с пресетом Terra Alpina включается Gen30. Исходные бассейны, их берега и нерегулярная альпийская область Gen29 остаются. Дополнительные озёра занимают свободные внутренние котловины, вместо увеличения старых водоёмов. [Проверки, сборка и координаты](docs/alpha21-lake-districts.md).
+
+## Alpha20 · стартовый альпийский регион (Fabric 26.3)
+Новые миры с пресетами Terra Alpina используют Gen29: у спавна по-прежнему Альпы, но область следует изгибам долины и постепенно смешивается с окружающим климатом. Сохранения Gen28 остаются на старом алгоритме, уже построенные чанки не меняются. Проверьте на **новом** мире: сид 1, пресет Terra Alpina.
+Сборка JDK25 из проверенного Alpha19, устройство изменений и количественная проверка: [docs/alpha20-starter-province.md](docs/alpha20-starter-province.md).
 
 ## [Terra Alpina Alpha19 для Fabric 26.3](releases/Alpha19/Terra-Alpina-Alpha19-Fabric-26.3.jar)
 
 [Изменения и проверка](docs/alpha19-canopies.md) · [SHA-256](releases/Alpha19/SHA256SUMS)
 
 Исходники Alpha19 включают изменения относительно Alpha18. Для полной сборки нужны базовые классы Fabric. В архиве сохранены отдельные инструменты для предыдущих версий.
-
-Исходники мода Minecraft. Общая генерация: `shared-terrain/src/main/java/dev/terraalpina/terrain/`. Настройки мира: `src/main/resources/data/` в выбранном модуле.
 
 ## Карта проекта
 - `mc1_20_1`: common, Fabric и Forge (JDK 17).

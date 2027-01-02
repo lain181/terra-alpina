@@ -95,3 +95,21 @@ gradle.properties
 !/releases/*/SHA256SUMS
 !/releases/*/Terra-Alpina-*.jar
 !**/src/main/resources/**/*.txt
+
+# Gen29 Fabric 26.3 source, documentation and test/renderer sources only.
+!/docs/
+!/docs/alpha20-starter-province.md
+!/tools/build_alpha20.py
+!/tools/terrain-audit/catchments/
+!/tools/terrain-audit/catchments/*.java
+!/tools/terrain-audit/catchments/*.sh
+!/tools/terrain-audit/catchments/*.py
+!/tools/terrain-audit/catchments/probe.mixins.json
+
+# Gen30 inland lake frequency audit; only source, not third-party binaries or local worlds.
+!/docs/alpha21-lake-districts.md
+!/tools/build_alpha21.py
+!/tools/terrain-audit/lake-districts/
+!/tools/terrain-audit/lake-districts/*.java
+!/tools/terrain-audit/lake-districts/*.py
+!/tools/terrain-audit/lake-districts/*.sh

@@ -21,6 +21,7 @@ final class GlacialLakes implements RegionalHydrology {
    private final boolean coherentBasins;
    private final boolean greatLakes;
    private final ExpandedLakes expanded;
+   private final LakeInfill infill;
 
    GlacialLakes(long var1, HeightField.Area var3, GlacialValley var4, WorldgenConfig var5) {
       this.seed = var1;
@@ -37,6 +38,7 @@ final class GlacialLakes implements RegionalHydrology {
       this.homeZ = this.snap(var4.z(725.0, 0.0));
       this.basins = new RegionCache<>(var5.cacheRegions(), this::buildBasin);
       this.expanded = var5.generation() >= 14 ? new ExpandedLakes(var1, var3, var5, this.homeX, this.homeZ) : null;
+      this.infill = var5.generation() >= WorldgenConfig.LAKE_DISTRICTS ? new LakeInfill(seed, this, expanded, basins, homeX, homeZ, heights) : null;
    }
 
    @Override
@@ -83,6 +85,7 @@ final class GlacialLakes implements RegionalHydrology {
             }
          }
       }
+      if (infill != null) infill.carve(var1,var2,var3,var4,var5,var6);
    }
 
    // Preserve existing wet channel beds through the graded shore. Only blend
@@ -114,7 +117,7 @@ final class GlacialLakes implements RegionalHydrology {
       }
    }
 
-   private boolean touchesCustomHydro(GlacialLakes.Lake lake) {
+   boolean touchesCustomHydro(GlacialLakes.Lake lake) {
       if (lake.width == 0) {
          return false;
       }

@@ -8,6 +8,7 @@ public final class ClimateEngine {
    private final boolean broadMassifs;
    private final OrographicClimate orography;
    private final boolean atlanticRelief;
+   private final boolean catchment;
    private static final ThreadLocal<double[]> ATLANTIC_P=ThreadLocal.withInitial(()->new double[4]);
 
    public ClimateEngine(long seed) {
@@ -22,6 +23,7 @@ public final class ClimateEngine {
 
    public ClimateEngine(long seed, int generation, TerrainGenerator terrain) {
       this.seed = seed;
+      this.catchment=generation>=WorldgenConfig.ALPINE_CATCHMENT;
       this.atlanticRelief=generation>=WorldgenConfig.ATLANTIC_RELIEF;
       this.orography = generation >= WorldgenConfig.ECOSYSTEMS && terrain != null
          ? new OrographicClimate(seed, terrain) : null;
@@ -61,8 +63,8 @@ public final class ClimateEngine {
          double atlanticSnow=0;
          if(atlanticRelief) {
             double[] p=ATLANTIC_P.get();
-            BiomeClimate.provinceWeights(seed,x,z,p);
-            atlanticSnow=13*TerrainNoise.smooth(.43,.88,p[1]+p[3])*(1-BiomeClimate.spawnLock(x,z));
+            SpawnProvince.weights(seed,x,z,p,catchment);
+            atlanticSnow=13*TerrainNoise.smooth(.43,.88,p[1]+p[3])*(1-SpawnProvince.lock(seed,x,z,catchment));
          }
          return 308.0
             + 34.0 * TerrainNoise.sample(this.seed + 193L, x, z, 1580.0)

@@ -6,6 +6,8 @@ public final class RegionMap {
    private static final AtomicLong NEXT_ID = new AtomicLong(1L);
    private static final ThreadLocal<RegionMap.HeightCache> HEIGHT_CACHE = ThreadLocal.withInitial(RegionMap.HeightCache::new);
    private final long id = NEXT_ID.getAndIncrement();
+   private boolean catchment;
+   RegionMap withCatchment(){catchment=true;return this;}
    private final int originX;
    private final int originZ;
    private final int spacing;
@@ -41,13 +43,13 @@ public final class RegionMap {
    RegionMap withAtlanticReliefProfile() {
       RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
           alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
-      copy.atlanticHighlands=atlanticHighlands;
+      copy.catchment=catchment;copy.atlanticHighlands=atlanticHighlands;
       copy.headwaterBase=headwaterBase;
       copy.headwaterOverlay=headwaterOverlay;
       copy.alpineReliefBase=alpineReliefBase;
       copy.atlanticReliefBase=this;
       copy.atlanticField=new AtlanticReliefProfile.Field(detailSeed,originX,originZ,
-           originX+(width-1)*spacing,originZ+(width-1)*spacing);
+           originX+(width-1)*spacing,originZ+(width-1)*spacing,catchment);
       if(headwaterOverlay!=null)copy.atlanticRouteGuard=new AtlanticReliefProfile.RouteGuard(headwaterOverlay);
       return copy;
    }
@@ -95,7 +97,7 @@ public final class RegionMap {
    RegionMap withLakeFlanks(LakeFlankProfile.Field field) {
       RegionMap c=new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
           alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
-      c.atlanticHighlands=atlanticHighlands;c.headwaterBase=headwaterBase;c.headwaterOverlay=headwaterOverlay;
+      c.catchment=catchment;c.atlanticHighlands=atlanticHighlands;c.headwaterBase=headwaterBase;c.headwaterOverlay=headwaterOverlay;
       c.alpineReliefBase=alpineReliefBase;c.atlanticReliefBase=atlanticReliefBase;
       c.atlanticField=atlanticField;c.atlanticRouteGuard=atlanticRouteGuard;
       c.lakeFlankBase=this;c.lakeFlankField=field;return c;
@@ -121,7 +123,7 @@ public final class RegionMap {
    RegionMap withAlpineReliefProfile() {
       RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
           alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
-      copy.atlanticHighlands=atlanticHighlands;
+      copy.catchment=catchment;copy.atlanticHighlands=atlanticHighlands;
       copy.headwaterBase=headwaterBase;
       copy.headwaterOverlay=headwaterOverlay;
       copy.alpineReliefBase=this;
@@ -131,7 +133,7 @@ public final class RegionMap {
    RegionMap withHeadwaters(MountainHeadwaters.Overlay overlay) {
       RegionMap copy = new RegionMap(originX,originZ,spacing,width,height,water,detailSeed,
           alpineDetail,lowestLakeLevel != Integer.MAX_VALUE,gradedShores,marineDepth,marineSource,maritime);
-      copy.atlanticHighlands=atlanticHighlands;
+      copy.catchment=catchment;copy.atlanticHighlands=atlanticHighlands;
       copy.headwaterBase=this;
       copy.headwaterOverlay=overlay;
       return copy;
@@ -241,8 +243,8 @@ public final class RegionMap {
       boolean shift=atlanticHighlands && province!=2 && waterAt(x,z)==0;
       if(f<=0 && !shift)return legacy;
       double[] p=MARITIME_P.get();
-      BiomeClimate.provinceWeights(detailSeed,x,z,p);
-      if(f>0)MaritimeMountains.ecology(detailSeed,x,z,f,p);
+      SpawnProvince.weights(detailSeed,x,z,p,catchment);
+      if(f>0)MaritimeMountains.ecology(detailSeed,x,z,f,p,catchment);
       if(shift) AtlanticHighlands.ecology(detailSeed,x,z,p);
       return p[province];
    }
@@ -250,10 +252,10 @@ public final class RegionMap {
    /** Legacy decorated-waterfall eligibility retained even in a converted habitat. */
    public double scottishWeightBeforeAtlanticAt(int x,int z) {
       double f=maritimeMountainAt(x,z);
-      if(f<=0)return BiomeClimate.scottishWeight(detailSeed,x,z);
+      if(f<=0)return SpawnProvince.weight(detailSeed,x,z,1,catchment);
       double[] p=MARITIME_P.get();
-      BiomeClimate.provinceWeights(detailSeed,x,z,p);
-      MaritimeMountains.ecology(detailSeed,x,z,f,p);
+      SpawnProvince.weights(detailSeed,x,z,p,catchment);
+      MaritimeMountains.ecology(detailSeed,x,z,f,p,catchment);
       return p[1];
    }
 
@@ -388,9 +390,9 @@ public final class RegionMap {
 
    private double detailedHeightAt(double var1, double var3, double var5) {
       if (this.alpineDetail && !(var5 <= 84.0)) {
-         double sw = BiomeClimate.scottishWeight(this.detailSeed, var1, var3);
-         double bw = BiomeClimate.borealPlainWeight(this.detailSeed, var1, var3);
-         double vw = BiomeClimate.volcanicHighlandWeight(this.detailSeed, var1, var3);
+         double sw = SpawnProvince.weight(this.detailSeed,var1,var3,1,catchment);
+         double bw = SpawnProvince.weight(this.detailSeed,var1,var3,2,catchment);
+         double vw = SpawnProvince.weight(this.detailSeed,var1,var3,3,catchment);
          double cragProvince = Math.min(1.0, sw + 0.55 * vw);
          if (cragProvince <= 0.001 && var5 <= 102.0) {
             return var5;

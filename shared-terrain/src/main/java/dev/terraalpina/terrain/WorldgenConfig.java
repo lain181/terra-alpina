@@ -29,17 +29,19 @@ public record WorldgenConfig(WorldgenConfig.Quality quality, int cacheRegions, i
    public static final int LAKE_FLANKS = 26;
    public static final int GREAT_LAKES = 27;
    public static final int DELTAS = 28;
+   public static final int ALPINE_CATCHMENT = 29;
+   public static final int LAKE_DISTRICTS = 30;
    public static final int HIGHLANDS_HEIGHT = 768;
 
    public WorldgenConfig(WorldgenConfig.Quality quality, int cacheRegions, int generation) {
       if (cacheRegions < 4 || cacheRegions > 256) {
          throw new IllegalArgumentException("cache_regions must be between 4 and 256");
-      } else if (generation >= 1 && generation <= DELTAS) {
+      } else if (generation >= 1 && generation <= LAKE_DISTRICTS) {
          this.quality = quality;
          this.cacheRegions = cacheRegions;
          this.generation = generation;
       } else {
-         throw new IllegalArgumentException("generation must be between 1 and " + DELTAS);
+         throw new IllegalArgumentException("generation must be between 1 and " + LAKE_DISTRICTS);
       }
    }
 
